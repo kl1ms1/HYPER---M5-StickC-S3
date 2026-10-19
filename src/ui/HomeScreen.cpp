@@ -74,7 +74,7 @@ bool HomeScreen::render(M5Canvas& g) {
   const int top = 32, bottom = 12;               // под более высокий статус-бар
   const int areaH = H - top - bottom;
   const int cellW = W / kCols, cellH = areaH / kRows;
-  const int box = 68;                            // сторона squircle — крупнее
+  const int box = 78;                            // сторона squircle — ещё крупнее
   int base = page() * kPerPage;
   for (int k = 0; k < kPerPage; ++k) {
     int i = base + k; if (i >= (int)tiles_.size()) break;

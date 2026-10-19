@@ -71,10 +71,10 @@
     align-content:center;justify-items:center;gap:8px 10px;padding:6px 22px}
 
   /* ---- Закруглённая иконка-квадрат «как на айфоне» (squircle) ---- */
-  .app{display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;width:160px}
+  .app{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;width:180px}
   .bubble{
-    position:relative;width:116px;height:116px;border-radius:32px;  /* squircle, не круг — крупнее */
-    display:grid;place-items:center;font-size:52px;color:#fff;
+    position:relative;width:140px;height:140px;border-radius:38px;  /* squircle, не круг — ещё крупнее */
+    display:grid;place-items:center;font-size:62px;color:#fff;
     background:
       radial-gradient(circle at 32% 26%, rgba(255,255,255,.5), transparent 46%),
       linear-gradient(145deg, var(--c1,#39e6c3), var(--c2,#6ea8ff));
@@ -83,8 +83,8 @@
     backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);
     transition:transform .18s ease, box-shadow .18s ease;
   }
-  .app .label{font-size:16px;color:var(--ink);text-shadow:0 1px 2px rgba(0,0,0,.4);
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;transition:color .2s}
+  .app .label{font-size:17px;color:var(--ink);text-shadow:0 1px 2px rgba(0,0,0,.4);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;transition:color .2s}
   .app.sel .bubble{transform:scale(1.08);
     box-shadow:0 0 0 3px var(--accent), 0 14px 32px rgba(57,230,195,.4), inset 0 1px 0 rgba(255,255,255,.6)}
   .app.sel .label{color:var(--accent);font-weight:600}
