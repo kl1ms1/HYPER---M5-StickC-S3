@@ -9,15 +9,20 @@ static uint16_t lerp565(uint16_t a, uint16_t b, uint8_t t) {
 }
 
 void HomeScreen::drawStatusBar(M5Canvas& g, int w) {
+  const int cy = 15;                       // центр статус-бара (крупнее)
   g.setTextColor(0xFFFF);
-  g.setTextSize(1);
+  g.setTextSize(2);                        // крупные часы/лого/заряд
   g.setTextDatum(middle_left);
-  g.drawString("HYPER", 6, 9);
-  if (!clock_.empty()) { g.setTextDatum(middle_center); g.drawString(clock_.c_str(), w/2, 9); }
+  g.drawString("HYPER", 6, cy);
+  if (!clock_.empty()) { g.setTextDatum(middle_center); g.drawString(clock_.c_str(), w/2, cy); }
   if (batt_ >= 0) {
-    const int bw=22, bh=11, bx=w-bw-8, by=3;
-    g.drawRoundRect(bx, by, bw, bh, 2, 0xFFFF);
-    g.fillRect(bx+bw, by+3, 2, 5, 0xFFFF);
+    // Процент текстом + крупная батарейка.
+    char pct[6]; snprintf(pct, sizeof(pct), "%d%%", batt_);
+    const int bw=30, bh=16, bx=w-bw-8, by=cy-bh/2;
+    g.setTextDatum(middle_right);
+    g.drawString(pct, bx-6, cy);
+    g.drawRoundRect(bx, by, bw, bh, 3, 0xFFFF);
+    g.fillRect(bx+bw, by+4, 3, 8, 0xFFFF);
     g.fillRect(bx+2, by+2, (bw-4)*batt_/100, bh-4, batt_>20 ? 0x07FF : 0xF9A0);
   }
 }
@@ -44,15 +49,15 @@ void HomeScreen::drawIcon(M5Canvas& g, const AppTile& t, int cx, int cy, int box
              g.drawRoundRect(x-3, y-3, box+6, box+6, rad+3, 0x07FF); }
   else     { g.drawRoundRect(x, y, box, box, rad, 0x4A69); }
 
-  // Символ по центру.
-  g.setTextColor(0xFFFF); g.setTextSize(2); g.setTextDatum(middle_center);
+  // Символ по центру (крупнее).
+  g.setTextColor(0xFFFF); g.setTextSize(3); g.setTextDatum(middle_center);
   g.drawString(t.glyph.c_str(), cx, cy);
 
   // Подпись под иконкой.
-  g.setTextSize(1);
+  g.setTextSize(2);
   g.setTextColor(sel ? 0x07FF : 0xC618);
   g.setTextDatum(top_center);
-  g.drawString(t.name.c_str(), cx, y + box + 5);
+  g.drawString(t.name.c_str(), cx, y + box + 6);
 }
 
 bool HomeScreen::render(M5Canvas& g) {
@@ -66,10 +71,10 @@ bool HomeScreen::render(M5Canvas& g) {
   drawStatusBar(g, W);
 
   // Две иконки текущей страницы в ряд.
-  const int top = 22, bottom = 12;
+  const int top = 32, bottom = 12;               // под более высокий статус-бар
   const int areaH = H - top - bottom;
   const int cellW = W / kCols, cellH = areaH / kRows;
-  const int box = 56;                            // сторона squircle (крупнее, как раньше)
+  const int box = 68;                            // сторона squircle — крупнее
   int base = page() * kPerPage;
   for (int k = 0; k < kPerPage; ++k) {
     int i = base + k; if (i >= (int)tiles_.size()) break;
