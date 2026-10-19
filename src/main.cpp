@@ -31,7 +31,7 @@ static void refreshStatus() {
 void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
-  M5.Display.setRotation(0);                         // портрет 135x240
+  M5.Display.setRotation(1);                         // ландшафт (боком) 240x135
   canvas.createSprite(M5.Display.width(), M5.Display.height());
 
   power.begin();
@@ -42,10 +42,13 @@ void setup() {
 void loop() {
   M5.update();
 
-  // Управление «как в Bruce».
-  if (M5.BtnA.wasClicked())      { home.next();  power.notifyActivity(); }
-  if (M5.BtnB.wasClicked())      { home.open();  power.notifyActivity(); }
-  if (M5.BtnB.wasHold())         { home.markDirty(); power.notifyActivity(); } // назад/домой
+  // Управление под 3 кнопки StickC S3.
+  if (M5.BtnA.wasClicked())   { home.next(); power.notifyActivity(); }  // A: перебор иконок
+  if (M5.BtnB.wasClicked())   { home.open(); power.notifyActivity(); }  // B: выбрать / войти
+
+  // PWR: короткое — назад/домой; удержание ~2 c — выключение.
+  if (M5.BtnPWR.wasClicked())        { home.home(); power.notifyActivity(); }
+  if (M5.BtnPWR.pressedFor(2000))    { M5.Power.powerOff(); }
 
   power.update();
 
