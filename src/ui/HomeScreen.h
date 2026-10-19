@@ -42,11 +42,11 @@ class HomeScreen {
   bool render(M5Canvas& g);           // false — без изменений
 
  private:
-  static constexpr int kCols = 2, kRows = 2, kPerPage = kCols * kRows;
+  static constexpr int kCols = 2, kRows = 1, kPerPage = kCols * kRows;  // по две на экран
   bool inRange() const { return sel_ >= 0 && sel_ < (int)tiles_.size(); }
   void step(int d) { if (!tiles_.empty()) { sel_ = (sel_ + d + tiles_.size()) % tiles_.size(); dirty_ = true; } }
   void drawStatusBar(M5Canvas& g, int w);
-  void drawIcon(M5Canvas& g, const AppTile& t, int cx, int cy, int r, bool sel);
+  void drawIcon(M5Canvas& g, const AppTile& t, int cx, int cy, int box, bool sel);  // box = сторона squircle
 
   std::vector<AppTile> tiles_;
   int         sel_  = 0;
