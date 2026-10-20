@@ -2,9 +2,10 @@
 //
 // HomeScreen — главный экран Astra OS для M5StickC S3 (ландшафт, ~240x135).
 //
-// Карусель приложений в духе Bruce: чёрный фон, выбранное приложение в центре
-// крупно, соседние — мельче и приглушённые, подпись под центром. При переходе
-// лента плавно доезжает до нового положения.
+// Два вида на выбор (настройка Launcher):
+//   Carousel — выбранное приложение в центре крупно, соседние мельче и
+//     приглушённые; лента плавно доезжает до нового положения;
+//   List — вертикальный список с мелкими иконками, как на Flipper.
 //
 // Приложение — ярлык (имя + символ + цвет + колбэк onOpen); что именно оно
 // делает, целиком в onOpen.
@@ -55,10 +56,13 @@ class HomeScreen {
   void step(int d) {
     if (!tiles_.empty()) { sel_ = (sel_ + d + tiles_.size()) % tiles_.size(); dirty_ = true; }
   }
-  // Доводит scroll_ до sel_; true — лента ещё едет.
+  // Доводят прокрутку до выбранного; true — ещё едет.
   bool advanceScroll();
+  bool advanceListScroll();
 
   void drawBackground(gfx::Surface s);
+  void drawCarousel(M5Canvas& g, gfx::Surface s);
+  void drawList(M5Canvas& g, gfx::Surface s);
   void drawStatusBar(M5Canvas& g, gfx::Surface s);
   void drawBattery(gfx::Surface s, float right, float cy);
   void drawTile(M5Canvas& g, gfx::Surface s, const AppTile& t, float cx, float cy, float scale,
@@ -67,7 +71,8 @@ class HomeScreen {
 
   std::vector<AppTile> tiles_;
   int         sel_  = 0;
-  float       scroll_ = 0.f;      // положение ленты в единицах «приложений»
+  float       scroll_ = 0.f;      // положение ленты карусели, в «приложениях»
+  float       listScroll_ = 0.f;  // номер верхней видимой строки в режиме списка
   uint32_t    lastFrame_ = 0;     // для расчёта шага доводки
   int         batt_ = -1;
   std::string clock_;

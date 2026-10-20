@@ -22,8 +22,10 @@ const uint8_t kBrightValues[] = {64, 110, 170, 255};
 const char* const kSleepNames[] = {"30s", "1m", "3m", "Off"};
 const uint32_t kSleepMs[] = {30000, 60000, 180000, 0};
 const char* const kRotateNames[] = {"Normal", "Flip"};
+const char* const kLauncherNames[] = {"Carousel", "List"};
 
 const OptionDef kDefs[kOptCount] = {
+    {"Launcher", kLauncherNames, uint8_t(sizeof(kLauncherNames) / sizeof(*kLauncherNames))},
     {"Theme", kThemeNames, uint8_t(sizeof(kThemeNames) / sizeof(*kThemeNames))},
     {"Boot anim", kBootNames, uint8_t(sizeof(kBootNames) / sizeof(*kBootNames))},
     {"Brightness", kBrightNames, uint8_t(sizeof(kBrightNames) / sizeof(*kBrightNames))},

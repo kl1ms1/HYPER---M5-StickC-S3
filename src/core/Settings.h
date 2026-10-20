@@ -15,7 +15,7 @@
 
 namespace hyper {
 
-enum class Opt : uint8_t { Theme, Boot, Brightness, Sleep, Rotate, Count };
+enum class Opt : uint8_t { Launcher, Theme, Boot, Brightness, Sleep, Rotate, Count };
 constexpr int kOptCount = int(Opt::Count);
 
 struct OptionDef {
@@ -47,9 +47,13 @@ class Settings {
   // Скорость boot-анимации: 0 — не показывать вовсе.
   float bootSpeed() const;
 
+  // Каким показывать главный экран.
+  enum class Style : uint8_t { Carousel, List };
+  Style launcherStyle() const { return Style(get(Opt::Launcher)); }
+
  private:
-  // тема, заставка, яркость 75%, сон 1 мин, поворот как в platformio.ini
-  uint8_t v_[kOptCount] = {0, 0, 2, 1, 0};
+  // лаунчер, тема, заставка, яркость 75%, сон 1 мин, поворот как в platformio.ini
+  uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0};
 };
 
 extern Settings settings;

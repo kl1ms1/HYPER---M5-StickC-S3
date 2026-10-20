@@ -21,6 +21,11 @@ constexpr float kSpacing = 58.f;      // шаг между соседними п
 constexpr float kLabelCy = 107.f;
 constexpr int kVisible = 2;           // сколько плиток от центра ещё рисуем
 
+// Режим списка (как на Flipper).
+constexpr float kListTop = 23.f;
+constexpr float kListRowH = 27.f;
+constexpr int kListRows = 4;          // сколько строк помещается
+
 // Доводка ленты: доля оставшегося пути, съедаемая за 16 мс.
 constexpr float kScrollEase = 0.28f;
 
@@ -69,6 +74,21 @@ bool HomeScreen::advanceScroll() {
   scroll_ += delta * gfx::clamp01(kScrollEase * dt / 16.f);
   if (scroll_ < 0.f) scroll_ += n;
   if (scroll_ >= n) scroll_ -= n;
+  return true;
+}
+
+// В режиме списка едет не лента, а окно видимых строк: держим выбранную
+// строку второй сверху, пока хватает списка.
+bool HomeScreen::advanceListScroll() {
+  const int n = (int)tiles_.size();
+  const int maxTop = std::max(0, n - kListRows);
+  const float target = float(std::min(std::max(sel_ - 1, 0), maxTop));
+  const float delta = target - listScroll_;
+  if (fabsf(delta) < 0.004f) {
+    listScroll_ = target;
+    return false;
+  }
+  listScroll_ += delta * 0.3f;
   return true;
 }
 
@@ -169,8 +189,79 @@ void HomeScreen::drawIndicator(gfx::Surface s, int w, int h) {
   }
 }
 
+void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s) {
+  const int n = (int)tiles_.size();
+  const float cx = s.w * 0.5f;
+  const int center = (int)lroundf(scroll_);    // ближайшее к центру приложение
+  const float frac = scroll_ - float(center);  // -0.5 .. 0.5, сдвиг ленты
+
+  // На коротком списке соседей меньше, иначе одно приложение попало бы на
+  // экран дважды.
+  const int span = std::min(kVisible, (n - 1) / 2);
+
+  // От дальних плиток к центральной, чтобы выбранная легла поверх соседних.
+  for (int off = span; off >= 1; --off)
+    for (int dir = -1; dir <= 1; dir += 2) {
+      const float d = fabsf(off * dir - frac);
+      const int i = ((center + off * dir) % n + n) % n;
+      drawTile(g, s, tiles_[i], cx + (off * dir - frac) * kSpacing, kTileCy, scaleAt(d), fadeAt(d));
+    }
+  const int i = (center % n + n) % n;
+  drawTile(g, s, tiles_[i], cx - frac * kSpacing, kTileCy, scaleAt(fabsf(frac)), fadeAt(fabsf(frac)));
+
+  // Подпись выбранного приложения гаснет, пока лента едет.
+  const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
+  if (a > 0.02f) {
+    const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kLabelFont, s.w - 24.f, 20.f, 0.75f);
+    gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kLabelFont, lz, kInk, gfx::Align::Center,
+                a);
+  }
+
+  drawIndicator(s, s.w, s.h);
+}
+
+// Список как на Flipper: строка на приложение, слева маленькая иконка.
+void HomeScreen::drawList(M5Canvas& g, gfx::Surface s) {
+  const int n = (int)tiles_.size();
+  const gfx::Rgb accent = settings.accent();
+  const float w = float(s.w);
+
+  const int first = std::max(0, int(floorf(listScroll_)));
+  const int last = std::min(n - 1, first + kListRows);
+  for (int i = first; i <= last; ++i) {
+    const float cy = kListTop + (float(i) - listScroll_) * kListRowH + kListRowH * 0.5f;
+    const float top = cy - kListRowH * 0.5f;
+    if (top < kStatusH + 0.5f || top > s.h) continue;
+
+    const AppTile& t = tiles_[i];
+    const bool sel = (i == sel_);
+    const gfx::Rgb c1 = gfx::unpack565(t.c1);
+    if (sel) {
+      gfx::fillRoundRect(s, 5.f, top + 1.f, w - 6.f, cy + kListRowH * 0.5f - 2.f, 6.f, accent,
+                         0.16f);
+      gfx::strokeRoundRect(s, 5.f, top + 1.f, w - 6.f, cy + kListRowH * 0.5f - 2.f, 6.f, 1.2f,
+                           accent, 0.6f);
+    }
+
+    // Иконка приложения своим цветом, подпись — общим.
+    const float icoCx = 22.f, icoHalf = 10.f;
+    gfx::fillSquircle(s, icoCx, cy, icoHalf, dim(c1, 0.3f), dim(c1, 0.16f));
+    gfx::strokeSquircle(s, icoCx, cy, icoHalf, 1.1f, c1, sel ? 0.9f : 0.5f);
+    const float gz = gfx::fitZoom(t.glyph.c_str(), kGlyphFont, icoHalf * 1.3f, icoHalf * 1.2f, 0.4f);
+    gfx::textAA(g, t.glyph.c_str(), icoCx, cy, kGlyphFont, gz, sel ? kInk : c1);
+
+    const float lz = gfx::fitZoom(t.name.c_str(), kLabelFont, w - 52.f, 20.f, 0.62f);
+    gfx::textAA(g, t.name.c_str(), 39.f, cy, kLabelFont, lz, sel ? kInk : kInkDim,
+                gfx::Align::Left);
+  }
+}
+
 bool HomeScreen::render(M5Canvas& g) {
-  const bool moving = advanceScroll();
+  const bool listMode = settings.launcherStyle() == Settings::Style::List;
+  // Доводим обе прокрутки: при смене стиля второй вид уже на месте.
+  const bool movingCarousel = advanceScroll();
+  const bool movingList = advanceListScroll();
+  const bool moving = listMode ? movingList : movingCarousel;
   if (!dirty_ && !moving) return false;
   gfx::Surface s = gfx::surfaceOf(g);
   if (!s) return false;  // холст не 16-битный — рисовать нечем
@@ -178,38 +269,14 @@ bool HomeScreen::render(M5Canvas& g) {
   drawBackground(s);
   drawStatusBar(g, s);
 
-  const int n = (int)tiles_.size();
-  if (n > 0) {
-    const float cx = s.w * 0.5f;
-    const int center = (int)lroundf(scroll_);   // ближайшее к центру приложение
-    const float frac = scroll_ - float(center);  // -0.5 .. 0.5, сдвиг ленты
-
-    // На коротком списке соседей меньше, иначе одно приложение попало бы на
-    // экран дважды.
-    const int span = std::min(kVisible, (n - 1) / 2);
-
-    // От дальних плиток к центральной, чтобы выбранная легла поверх соседних.
-    for (int off = span; off >= 1; --off)
-      for (int dir = -1; dir <= 1; dir += 2) {
-        const float d = fabsf(off * dir - frac);
-        const int i = ((center + off * dir) % n + n) % n;
-        drawTile(g, s, tiles_[i], cx + (off * dir - frac) * kSpacing, kTileCy, scaleAt(d),
-                 fadeAt(d));
-      }
-    const int i = (center % n + n) % n;
-    drawTile(g, s, tiles_[i], cx - frac * kSpacing, kTileCy, scaleAt(fabsf(frac)),
-             fadeAt(fabsf(frac)));
-
-    // Подпись выбранного приложения гаснет, пока лента едет.
-    const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
-    if (a > 0.02f) {
-      const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kLabelFont, s.w - 24.f, 20.f, 0.75f);
-      gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kLabelFont, lz, kInk,
-                  gfx::Align::Center, a);
+  if (!tiles_.empty()) {
+    if (listMode) {
+      drawList(g, s);
+    } else {
+      drawCarousel(g, s);
     }
   }
 
-  drawIndicator(s, s.w, s.h);
   dirty_ = moving;
   return true;
 }

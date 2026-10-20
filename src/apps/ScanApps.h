@@ -46,6 +46,28 @@ class WifiScanApp : public ScanAppBase {
   char right_[radio::kMaxResults][12];
 };
 
+// Сколько сетей на каждом канале 2.4 ГГц — видно, где в эфире тесно.
+class WifiChannelsApp : public AppScreen {
+ public:
+  void onEnter() override;
+  void onNext() override {}                 // здесь нечего листать
+  void onPrev() override { requestExit(); }
+  void onSelect() override;                 // B — пересчитать
+  bool render(M5Canvas& g) override;
+
+ private:
+  static constexpr int kChannels = 13;      // 2.4 ГГц, каналы 1..13
+
+  void collect();
+
+  radio::Net   nets_[radio::kMaxResults];
+  uint8_t      perChannel_[kChannels] = {};
+  uint8_t      peak_ = 0;
+  int          total_ = 0;
+  radio::State state_ = radio::State::Idle;
+  bool         dirty_ = true;
+};
+
 class BleScanApp : public ScanAppBase {
  public:
   void onEnter() override;
