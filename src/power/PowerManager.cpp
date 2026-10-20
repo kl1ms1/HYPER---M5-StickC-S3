@@ -23,6 +23,12 @@ void PowerManager::setCpu(uint32_t mhz) {
   curMhz_ = mhz;
 }
 
+void PowerManager::setTimeouts(uint32_t dimAfterMs, uint32_t sleepAfterMs) {
+  cfg_.dimAfterMs = dimAfterMs;
+  cfg_.sleepAfterMs = sleepAfterMs;
+  notifyActivity();  // начинаем отсчёт заново по новым правилам
+}
+
 void PowerManager::notifyActivity() {
   lastActivity_ = lgfx::millis();
   if (dimmed_ || asleep_) {
@@ -37,14 +43,14 @@ void PowerManager::update() {
   const uint32_t idle = lgfx::millis() - lastActivity_;
 
   // Этап 2: приглушение экрана + сброс частоты.
-  if (!dimmed_ && !asleep_ && idle >= cfg_.dimAfterMs) {
+  if (cfg_.dimAfterMs && !dimmed_ && !asleep_ && idle >= cfg_.dimAfterMs) {
     M5.Display.setBrightness(cfg_.brightDim);
     setCpu(cfg_.cpuIdleMhz);
     dimmed_ = true;
   }
 
   // Этап 3: гасим экран и уходим в light sleep до нажатия кнопки.
-  if (!asleep_ && idle >= cfg_.sleepAfterMs) {
+  if (cfg_.sleepAfterMs && !asleep_ && idle >= cfg_.sleepAfterMs) {
     M5.Display.setBrightness(0);
     M5.Display.sleep();
     asleep_ = true;

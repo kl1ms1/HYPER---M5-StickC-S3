@@ -377,7 +377,8 @@ float sparkleScale(const SparkleSpec& sp, uint32_t t) {
 
 }  // namespace
 
-void BootAnimation::play(M5GFX& display) {
+void BootAnimation::play(M5GFX& display, float speed) {
+  if (speed <= 0.01f) return;
   const int W = display.width(), H = display.height();
 
   M5Canvas canvas(&display);
@@ -422,11 +423,11 @@ void BootAnimation::play(M5GFX& display) {
 
   uint32_t start = lgfx::millis();
   for (;;) {
-    uint32_t t = lgfx::millis() - start;
+    uint32_t t = uint32_t((lgfx::millis() - start) * speed);
 
     input::update();
     if (t < kFadeStart && input::anyPressed()) {
-      start -= kFadeStart - t;  // skip to the final frame and fade out
+      start -= uint32_t((kFadeStart - t) / speed);  // skip to the final frame and fade out
       t = kFadeStart;
     }
     if (t >= kTotalDur) break;

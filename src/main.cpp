@@ -1,4 +1,4 @@
-// HYPER / Astra OS — точка входа. Связывает boot-анимацию, лаунчер, питание и ввод.
+// HYPER / Astra OS — точка входа. Связывает boot-анимацию, экраны, питание и ввод.
 //
 // Это каркас: плитки ниже — нейтральные категории с легальными примерами
 // (пассивные сканеры, ИК-пульт). Логику модулей подключай в onOpen.
@@ -9,16 +9,30 @@
 #endif
 
 #include "core/Input.h"
+#include "core/Settings.h"
+#include "power/PowerManager.h"
 #include "ui/BootAnimation.h"
 #include "ui/HomeScreen.h"
-#include "power/PowerManager.h"
+#include "ui/MenuScreen.h"
 
 using hyper::Key;
+using hyper::settings;
 namespace input = hyper::input;
 
+// Какой экран сейчас показан. Экранов пока два; когда появятся приложения,
+// каждое станет третьим вариантом здесь.
+enum class Screen : uint8_t { Home, Settings };
+static Screen screen = Screen::Home;
+
 static hyper::HomeScreen   home;
+static hyper::MenuScreen   menu;
 static hyper::PowerManager power;
 static M5Canvas            canvas(&M5.Display);
+
+static void openSettings() {
+  menu.reset();
+  screen = Screen::Settings;
+}
 
 static void buildLauncher() {
   // name, glyph, c1, c2 (RGB565), onOpen
@@ -27,7 +41,13 @@ static void buildLauncher() {
   home.add({"Infrared",  "IR",0xFCC0, 0xFB2C, []{ /* TODO: запись/отправка своих пультов */ }});
   home.add({"Files",     "SD",0x27F5, 0x2D1F, []{ /* TODO: просмотр SD-карты */ }});
   home.add({"Clock",     "T", 0x8E7F, 0x6C7F, []{ /* TODO: часы/таймер */ }});
-  home.add({"Settings",  "S", 0xCE59, 0x8410, []{ /* TODO: яркость/питание/тема */ }});
+  home.add({"Settings",  "S", 0xCE59, 0x8410, openSettings});
+}
+
+// Настройки, которые нужно применить к железу после изменения.
+static void applySettings() {
+  M5.Display.setBrightness(settings.brightness());
+  power.setTimeouts(settings.dimAfterMs(), settings.sleepAfterMs());
 }
 
 static char clockBuf[6];
@@ -42,14 +62,17 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(HYPER_ROTATION);            // ландшафт (боком) 240x135
-  M5.Display.setBrightness(200);
+
+  settings.begin();
+  M5.Display.setBrightness(settings.brightness());
 
   // До создания canvas лаунчера: анимации на время нужна своя память (~130 КБ).
-  hyper::BootAnimation::play(M5.Display);
+  hyper::BootAnimation::play(M5.Display, settings.bootSpeed());
 
   canvas.setColorDepth(16);  // ui/Gfx рисует прямо в буфер холста
   canvas.createSprite(M5.Display.width(), M5.Display.height());
   power.begin();
+  applySettings();
   buildLauncher();
   refreshStatus();
 }
@@ -57,19 +80,36 @@ void setup() {
 void loop() {
   input::update();
 
-  // Управление под 3 кнопки StickC S3.
-  if (input::clicked(Key::Next))   { home.next(); power.notifyActivity(); }  // A: перебор иконок
-  if (input::clicked(Key::Select)) { home.open(); power.notifyActivity(); }  // B: выбрать / войти
+  // Управление под 3 кнопки StickC S3: A — вперёд, PWR — назад, B — выбрать.
+  // Короткое нажатие PWR листает назад, а не возвращает в начало списка.
+  const bool fwd = input::clicked(Key::Next);
+  const bool back = input::clicked(Key::Back);
+  const bool select = input::clicked(Key::Select);
+  if (fwd || back || select) power.notifyActivity();
 
-  // PWR: короткое — назад/домой; удержание ~2 c — выключение.
-  if (input::clicked(Key::Back))        { home.home(); power.notifyActivity(); }
-  if (input::heldFor(Key::Back, 2000))  { M5.Power.powerOff(); }
+  if (screen == Screen::Home) {
+    if (fwd) home.next();
+    if (back) home.prev();
+    if (select) home.open();
+  } else {
+    if (fwd) menu.next();
+    if (back) menu.prev();
+    if (select && menu.activate()) {   // выбран пункт «Back»
+      screen = Screen::Home;
+      home.markDirty();
+    }
+    if (select) applySettings();       // яркость и таймауты меняются сразу
+  }
+
+  // Удержание PWR ~2 c — выключение.
+  if (input::heldFor(Key::Back, 2000)) M5.Power.powerOff();
 
   power.update();
 
   static uint32_t lastStatus = 0;
   if (lgfx::millis() - lastStatus > 5000) { refreshStatus(); lastStatus = lgfx::millis(); }
 
-  if (home.render(canvas)) canvas.pushSprite(0, 0);
+  const bool drawn = (screen == Screen::Home) ? home.render(canvas) : menu.render(canvas);
+  if (drawn) canvas.pushSprite(0, 0);
   lgfx::delay(16);  // ~60 fps cap; экономит ток
 }

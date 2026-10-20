@@ -1,5 +1,7 @@
 #include "HomeScreen.h"
 
+#include "../core/Settings.h"
+
 namespace hyper {
 namespace {
 
@@ -7,7 +9,6 @@ using gfx::Rgb;
 using gfx::rgb;
 
 const Rgb kBg = rgb(0x000000);
-const Rgb kAccent = rgb(0x39E6C3);
 const Rgb kInk = rgb(0xEAF2FF);
 const Rgb kInkDim = rgb(0x6C7A99);
 const Rgb kLowBatt = rgb(0xFF6B8A);
@@ -103,7 +104,7 @@ void HomeScreen::drawBattery(gfx::Surface s, float right, float cy) {
   const float inner = (kW - 5.f) * gfx::clamp01(batt_ / 100.f);
   if (inner >= 1.f)
     gfx::fillRoundRect(s, x0 + 2.f, y0 + 2.f, x0 + 2.f + inner, y1 - 2.f, 1.f,
-                       batt_ > 20 ? kAccent : kLowBatt, 1.f);
+                       batt_ > 20 ? settings.accent() : kLowBatt, 1.f);
 }
 
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s) {
@@ -163,7 +164,7 @@ void HomeScreen::drawIndicator(gfx::Surface s, int w, int h) {
     const bool on = (i == sel_);
     const float len = on ? kOn : kDot;
     gfx::fillRoundRect(s, x, cy - kDot * 0.5f, x + len - 1.f, cy + kDot * 0.5f - 1.f, kDot * 0.5f,
-                       on ? kAccent : kInkDim, on ? 1.f : 0.35f);
+                       on ? settings.accent() : kInkDim, on ? 1.f : 0.35f);
     x += len + kGap;
   }
 }

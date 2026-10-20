@@ -23,7 +23,8 @@ class BootAnimation {
  public:
   // Blocking. Returns when the animation has finished. Any button press
   // jumps straight to the final frame and the fade-out.
-  static void play(M5GFX& display);
+  // speed scales the timeline: 2 plays it twice as fast, 0 skips it entirely.
+  static void play(M5GFX& display, float speed = 1.f);
 };
 
 }  // namespace hyper

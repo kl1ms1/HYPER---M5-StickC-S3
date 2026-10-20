@@ -32,6 +32,9 @@ class PowerManager {
   // Сбрось таймер простоя (на любое нажатие кнопки / активность).
   void notifyActivity();
 
+  // Поменять таймауты на ходу (из настроек). 0 — ступень отключена.
+  void setTimeouts(uint32_t dimAfterMs, uint32_t sleepAfterMs);
+
   // Ручной глубокий сон. wakePin < 0 — проснуться только по кнопке питания (PMIC).
   void deepSleep(int wakePin = -1);
 
