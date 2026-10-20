@@ -42,6 +42,7 @@ void setup() {
   // До создания canvas лаунчера: анимации на время нужна своя память (~130 КБ).
   hyper::BootAnimation::play(M5.Display);
 
+  canvas.setColorDepth(16);  // ui/Gfx рисует прямо в буфер холста
   canvas.createSprite(M5.Display.width(), M5.Display.height());
   power.begin();
   buildLauncher();

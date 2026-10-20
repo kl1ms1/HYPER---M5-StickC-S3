@@ -1,7 +1,6 @@
 #include "BootAnimation.h"
 
 #include <math.h>
-#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +9,7 @@
 #define HYPER_HAS_HEAP_CAPS 1
 #endif
 
+#include "Gfx.h"
 #include "core/Input.h"
 
 namespace hyper {
@@ -86,84 +86,24 @@ constexpr SparkleSpec kSparkles[] = {
 
 constexpr int kStarCount = 28;  // faint twinkling background stars
 
-// ---------------------------------------------------------------------------
-// Math / easing
-// ---------------------------------------------------------------------------
-
-inline float clamp01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
-inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
-inline float easeOutCubic(float t) { t = 1.f - t; return 1.f - t * t * t; }
-inline float easeInCubic(float t) { return t * t * t; }
-inline float easeInOutCubic(float t) {
-  return t < 0.5f ? 4.f * t * t * t : 1.f - powf(-2.f * t + 2.f, 3.f) * 0.5f;
-}
-inline float easeOutBack(float t, float s = 1.70158f) {
-  t -= 1.f;
-  return 1.f + t * t * ((s + 1.f) * t + s);
-}
-inline float progress(uint32_t t, uint32_t start, uint32_t dur) {
-  return t <= start ? 0.f : clamp01(float(t - start) / float(dur));
-}
-
-// ---------------------------------------------------------------------------
-// RGB565 helpers. 16-bit sprite buffers keep pixels byte-swapped.
-// ---------------------------------------------------------------------------
-
-struct Rgb {
-  int r, g, b;
-};
-
-inline Rgb rgb(uint32_t c) { return {int(c >> 16) & 0xFF, int(c >> 8) & 0xFF, int(c) & 0xFF}; }
-inline Rgb mix(Rgb a, Rgb b, float t) {
-  return {int(lerpf(a.r, b.r, t)), int(lerpf(a.g, b.g, t)), int(lerpf(a.b, b.b, t))};
-}
-inline uint16_t pack565(int r, int g, int b) {
-  r = r < 0 ? 0 : (r > 255 ? 255 : r);
-  g = g < 0 ? 0 : (g > 255 ? 255 : g);
-  b = b < 0 ? 0 : (b > 255 ? 255 : b);
-  return uint16_t(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-}
-inline Rgb unpack565(uint16_t c) {
-  return {((c >> 8) & 0xF8) | (c >> 13), ((c >> 3) & 0xFC) | ((c >> 9) & 0x03),
-          ((c << 3) & 0xF8) | ((c >> 2) & 0x07)};
-}
-inline uint16_t loadPx(const uint16_t* p) { return __builtin_bswap16(*p); }
-inline void storePx(uint16_t* p, uint16_t c) { *p = __builtin_bswap16(c); }
-
-// Normal "over" blend, a in [0..1].
-inline void blendPx(uint16_t* p, Rgb c, float a) {
-  int ia = int(a * 256.f);
-  if (ia <= 0) return;
-  if (ia > 256) ia = 256;
-  Rgb d = unpack565(loadPx(p));
-  storePx(p, pack565(d.r + (((c.r - d.r) * ia) >> 8), d.g + (((c.g - d.g) * ia) >> 8),
-                     d.b + (((c.b - d.b) * ia) >> 8)));
-}
-
-// Additive blend - for light: glows, stars.
-inline void addPx(uint16_t* p, Rgb c, float a) {
-  int ia = int(a * 256.f);
-  if (ia <= 0) return;
-  Rgb d = unpack565(loadPx(p));
-  storePx(p, pack565(d.r + ((c.r * ia) >> 8), d.g + ((c.g * ia) >> 8), d.b + ((c.b * ia) >> 8)));
-}
-
-// ---------------------------------------------------------------------------
-// Drawing primitives working directly on the canvas buffer
-// ---------------------------------------------------------------------------
-
-struct Surface {
-  uint16_t* px;
-  int w, h;
-};
-
-struct Box {
-  int x0, y0, x1, y1;
-};
-
-Box clip(Surface s, Box b) {
-  return {std::max(b.x0, 0), std::max(b.y0, 0), std::min(b.x1, s.w - 1), std::min(b.y1, s.h - 1)};
-}
+// Рисование со сглаживанием, цвет и плавности — общие с лаунчером (ui/Gfx).
+using gfx::addPx;
+using gfx::blendPx;
+using gfx::Box;
+using gfx::clamp01;
+using gfx::clip;
+using gfx::easeInCubic;
+using gfx::easeInOutCubic;
+using gfx::easeOutBack;
+using gfx::easeOutCubic;
+using gfx::lerpf;
+using gfx::mix;
+using gfx::pack565;
+using gfx::progress;
+using gfx::rgb;
+using gfx::Rgb;
+using gfx::storePx;
+using gfx::Surface;
 
 // Deep-space gradient with a soft violet nebula behind the word.
 // Ordered dithering hides RGB565 banding in the dark tones.
@@ -240,22 +180,6 @@ void drawSparkle(Surface s, float cx, float cy, float k, float angleDeg, Rgb col
   }
 }
 
-// Soft additive elliptical glow (bloom behind the word when it lights up).
-void drawGlow(Surface s, float cx, float cy, float rx, float ry, Rgb col, float alpha) {
-  if (alpha <= 0.01f) return;
-  const Box b = clip(s, {int(cx - rx), int(cy - ry), int(cx + rx), int(cy + ry)});
-  const float irx = 1.f / rx, iry = 1.f / ry;
-  for (int y = b.y0; y <= b.y1; ++y) {
-    for (int x = b.x0; x <= b.x1; ++x) {
-      const float dx = (x - cx) * irx, dy = (y - cy) * iry;
-      const float d2 = dx * dx + dy * dy;
-      if (d2 >= 1.f) continue;
-      const float g = (1.f - d2) * (1.f - d2);
-      addPx(&s.px[y * s.w + x], col, g * alpha);
-    }
-  }
-}
-
 // Motion smear under a letter flying upwards: a column of light that fades
 // out downwards and towards its edges.
 void drawTrail(Surface s, float cx, float yTop, float halfW, float len, Rgb col, float alpha) {
@@ -308,15 +232,6 @@ void brighten(Surface s, const uint16_t* bg, Box box, float amount) {
       const int i = y * s.w + x;
       if (s.px[i] != bg[i]) blendPx(&s.px[i], white, amount);
     }
-  }
-}
-
-void darken(Surface s, float k) {
-  const int ik = int(clamp01(k) * 256.f);
-  const int n = s.w * s.h;
-  for (int i = 0; i < n; ++i) {
-    Rgb c = unpack565(loadPx(&s.px[i]));
-    storePx(&s.px[i], pack565((c.r * ik) >> 8, (c.g * ik) >> 8, (c.b * ik) >> 8));
   }
 }
 
@@ -555,7 +470,7 @@ void BootAnimation::play(M5GFX& display) {
       sweepShine(frame, bg, wordBox, progress(t, kShineStart, kShineDur));
     brighten(frame, bg, wordBox, ignite * 0.5f);
     // Additive bloom; drawn after brighten(), which treats any non-background pixel as a letter.
-    drawGlow(frame, word.cx + slide, word.cy, word.halfW + 26.f, word.halfH + 22.f, bloomTint,
+    gfx::radialGlow(frame, word.cx + slide, word.cy, word.halfW + 26.f, word.halfH + 22.f, bloomTint,
              ignite * 0.45f);
 
     // "OS" whooshes up from below the screen: stretched while fast, a small
@@ -605,7 +520,7 @@ void BootAnimation::play(M5GFX& display) {
       drawSparkle(frame, x, y, sp.size * sc, angle, rgb(sp.color), clamp01(sc * 1.5f));
     }
 
-    if (t >= kFadeStart) darken(frame, 1.f - easeInCubic(progress(t, kFadeStart, kFadeDur)));
+    if (t >= kFadeStart) gfx::darken(frame, 1.f - easeInCubic(progress(t, kFadeStart, kFadeDur)));
 
     canvas.pushSprite(0, 0);
     lgfx::delay(1);  // let the idle task feed the watchdog
