@@ -159,11 +159,11 @@ enum class Align : uint8_t { Left, Center, Right };
 float textWidth(const char* text, const lgfx::IFont* font, float zoom);
 float textHeight(const lgfx::IFont* font, float zoom);
 
-// Текст со сглаживанием: рисуется крупным шрифтом в отдельный спрайт и
-// переносится на холст с уменьшением, поэтому края гладкие.
+// Текст со сглаживанием: глифы растеризуются крупно, а на экран попадает доля
+// закрашенной площади каждой точки — края выходят гладкими, без ступенек.
 // x — левый край, центр или правый край по align; y — середина строки.
 void textAA(M5Canvas& dst, const char* text, float x, float y, const lgfx::IFont* font, float zoom,
-            Rgb col, Align align = Align::Center);
+            Rgb col, Align align = Align::Center, float alpha = 1.f);
 
 // Масштаб, при котором строка впишется в maxW x maxH (не больше maxZoom).
 float fitZoom(const char* text, const lgfx::IFont* font, float maxW, float maxH,

@@ -27,7 +27,8 @@ inline float sdRoundRect(float px, float py, float hx, float hy, float r) {
 inline float coverage(float sd) { return clamp01(0.5f - sd); }
 
 constexpr int kTextPad = 3;    // поля вокруг глифов во временном спрайте
-constexpr float kDirectZoom = 0.92f;  // ближе к 1 — рисуем шрифтом как есть
+constexpr float kDirectZoom = 0.95f;  // ближе к 1 — рисуем шрифтом как есть
+constexpr float kTextGamma = 0.72f;   // плотность штрихов после уменьшения
 
 }  // namespace
 
@@ -193,12 +194,12 @@ float fitZoom(const char* text, const lgfx::IFont* font, float maxW, float maxH,
 }
 
 void textAA(M5Canvas& dst, const char* text, float x, float y, const lgfx::IFont* font, float zoom,
-            Rgb col, Align align) {
-  if (!text || !*text || zoom <= 0.01f) return;
+            Rgb col, Align align, float alpha) {
+  if (!text || !*text || zoom <= 0.01f || alpha <= 0.01f) return;
 
-  // Шрифт почти в натуральную величину рисуем напрямую: уменьшение размывает
-  // тонкие штрихи, и мелкий текст выходит мыльным, а не гладким.
-  if (zoom >= kDirectZoom) {
+  // Шрифт в натуральную величину и без прозрачности рисуем как есть — это и
+  // быстрее, и резче любого пересчёта.
+  if (zoom >= kDirectZoom && alpha >= 0.99f) {
     dst.setFont(font);
     dst.setTextColor(pack565(col));
     dst.setTextDatum(align == Align::Left    ? middle_left
@@ -208,31 +209,69 @@ void textAA(M5Canvas& dst, const char* text, float x, float y, const lgfx::IFont
     return;
   }
 
+  Surface s = surfaceOf(dst);
+  if (!s) return;
+
+  // Глифы встроенных шрифтов одноцветные: пиксель либо есть, либо нет, отсюда
+  // ступеньки на краях. Рисуем крупно, а потом считаем для каждой точки экрана
+  // долю закрашенной площади — получается честное сглаживание.
   M5Canvas t;
   t.setColorDepth(16);
   t.setFont(font);
-  const int w = t.textWidth(text) + kTextPad * 2, h = t.fontHeight() + kTextPad * 2;
-  if (w <= 0 || h <= 0 || !t.createSprite(w, h)) return;
+  const int sw = t.textWidth(text) + kTextPad * 2, sh = t.fontHeight() + kTextPad * 2;
+  if (sw <= 0 || sh <= 0 || !t.createSprite(sw, sh)) return;
 
   t.setFont(font);
-  t.fillSprite(0);  // 0 — прозрачный ключ
+  t.fillSprite(0);
   t.setTextColor(TFT_WHITE);
   t.setTextDatum(middle_center);
-  t.drawString(text, w / 2, h / 2);
+  t.drawString(text, sw / 2, sh / 2);
+  const uint16_t* mask = static_cast<const uint16_t*>(t.getBuffer());
+  if (!mask) {
+    t.deleteSprite();
+    return;
+  }
 
-  // Перекрашиваем глифы: 0x0020 гарантирует, что цвет не совпадёт с ключом.
-  const uint16_t ink = pack565(col) | 0x0020;
-  for (int yy = 0; yy < h; ++yy)
-    for (int xx = 0; xx < w; ++xx)
-      if (t.readPixel(xx, yy)) t.drawPixel(xx, yy, ink);
-
-  // Уменьшение со сглаживанием и даёт гладкие края.
-  t.setPivot(w * 0.5f, h * 0.5f);
-  const float inset = (w * 0.5f - kTextPad) * zoom;
+  // Размер и положение на экране.
+  const float tw = sw * zoom, th = sh * zoom;
+  const float inset = (sw * 0.5f - kTextPad) * zoom;
   float px = x;
   if (align == Align::Left) px = x + inset;
   if (align == Align::Right) px = x - inset;
-  t.pushRotateZoomWithAA(&dst, px, y, 0.f, zoom, zoom, (uint16_t)0);
+  const float left = px - tw * 0.5f, top = y - th * 0.5f;
+
+  const int x0 = std::max(0, int(floorf(left))), x1 = std::min(s.w - 1, int(ceilf(left + tw)));
+  const int y0 = std::max(0, int(floorf(top))), y1 = std::min(s.h - 1, int(ceilf(top + th)));
+  const float inv = 1.f / zoom;
+
+  for (int py = y0; py <= y1; ++py) {
+    const float sy0 = (py - top) * inv, sy1 = (py + 1 - top) * inv;
+    if (sy1 <= 0.f || sy0 >= sh) continue;
+    uint16_t* row = s.row(py);
+    for (int pxi = x0; pxi <= x1; ++pxi) {
+      const float sx0 = (pxi - left) * inv, sx1 = (pxi + 1 - left) * inv;
+      if (sx1 <= 0.f || sx0 >= sw) continue;
+
+      float covered = 0.f, total = 0.f;
+      for (int sy = int(floorf(sy0)); float(sy) < sy1; ++sy) {
+        const float wy = fminf(sy + 1.f, sy1) - fmaxf(float(sy), sy0);
+        if (wy <= 0.f) continue;
+        for (int sx = int(floorf(sx0)); float(sx) < sx1; ++sx) {
+          const float wx = fminf(sx + 1.f, sx1) - fmaxf(float(sx), sx0);
+          if (wx <= 0.f) continue;
+          const float wgt = wx * wy;
+          total += wgt;
+          if (sy >= 0 && sy < sh && sx >= 0 && sx < sw && mask[sy * sw + sx]) covered += wgt;
+        }
+      }
+      if (total <= 0.f || covered <= 0.f) continue;
+
+      // Без поправки усреднение делает тонкие штрихи бледно-серыми, и текст
+      // выглядит размытым; степень меньше единицы возвращает им плотность.
+      const float a = powf(covered / total, kTextGamma);
+      blendPx(&row[pxi], col, a * alpha);
+    }
+  }
   t.deleteSprite();
 }
 

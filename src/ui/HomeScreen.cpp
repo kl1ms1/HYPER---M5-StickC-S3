@@ -23,9 +23,12 @@ constexpr int kVisible = 2;           // сколько плиток от цен
 // Доводка ленты: доля оставшегося пути, съедаемая за 16 мс.
 constexpr float kScrollEase = 0.28f;
 
-const lgfx::IFont* const kStatusFont = &fonts::FreeSans9pt7b;
-const lgfx::IFont* const kLabelFont = &fonts::FreeSansBold9pt7b;
+// Шрифты берём на размер крупнее нужного и уменьшаем: Gfx считает при этом
+// долю закрашенной площади, поэтому края букв выходят гладкими.
+const lgfx::IFont* const kStatusFont = &fonts::FreeSans12pt7b;
+const lgfx::IFont* const kLabelFont = &fonts::FreeSansBold12pt7b;
 const lgfx::IFont* const kGlyphFont = &fonts::FreeSansBold24pt7b;
+constexpr float kStatusZoom = 0.62f;
 
 // Плитка мельчает и гаснет по мере удаления от центра.
 float scaleAt(float d) { return 1.f / (1.f + 0.58f * d); }
@@ -106,17 +109,18 @@ void HomeScreen::drawBattery(gfx::Surface s, float right, float cy) {
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s) {
   const float cy = kStatusH * 0.5f - 1.f;
 
-  gfx::textAA(g, "ASTRA", 8.f, cy, kStatusFont, 1.f, dim(kInk, 0.72f), gfx::Align::Left);
+  gfx::textAA(g, "ASTRA", 8.f, cy, kStatusFont, kStatusZoom, kInk, gfx::Align::Left, 0.72f);
 
   if (!clock_.empty())
-    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kStatusFont, 1.f, dim(kInk, 0.9f));
+    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kStatusFont, kStatusZoom, kInk,
+                gfx::Align::Center, 0.9f);
 
   if (batt_ >= 0) {
     const float right = s.w - 8.f;
     drawBattery(s, right, cy);
     char pct[8];
     snprintf(pct, sizeof(pct), "%d%%", batt_);
-    gfx::textAA(g, pct, right - 25.f, cy, kStatusFont, 1.f, kInkDim, gfx::Align::Right);
+    gfx::textAA(g, pct, right - 25.f, cy, kStatusFont, kStatusZoom, kInkDim, gfx::Align::Right);
   }
 
   // Тонкая линия под статус-баром вместо стеклянной плашки.
@@ -142,8 +146,8 @@ void HomeScreen::drawTile(M5Canvas& g, gfx::Surface s, const AppTile& t, float c
   // На дальних плитках символ уже нечитаем — не рисуем его вовсе.
   if (scale > 0.55f) {
     const float gz = gfx::fitZoom(t.glyph.c_str(), kGlyphFont, half * 1.25f, half * 1.1f, 0.8f);
-    gfx::textAA(g, t.glyph.c_str(), cx, cy, kGlyphFont, gz,
-                focused ? dim(kInk, fade) : dim(c1, 0.85f * fade));
+    gfx::textAA(g, t.glyph.c_str(), cx, cy, kGlyphFont, gz, focused ? kInk : c1,
+                gfx::Align::Center, focused ? fade : 0.85f * fade);
   }
 }
 
@@ -198,8 +202,9 @@ bool HomeScreen::render(M5Canvas& g) {
     // Подпись выбранного приложения гаснет, пока лента едет.
     const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
     if (a > 0.02f) {
-      const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kLabelFont, s.w - 24.f, 22.f, 1.f);
-      gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kLabelFont, lz, dim(kInk, a));
+      const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kLabelFont, s.w - 24.f, 20.f, 0.75f);
+      gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kLabelFont, lz, kInk,
+                  gfx::Align::Center, a);
     }
   }
 
