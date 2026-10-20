@@ -46,6 +46,7 @@ static void buildLauncher() {
 
 // Настройки, которые нужно применить к железу после изменения.
 static void applySettings() {
+  M5.Display.setRotation(settings.rotation());
   M5.Display.setBrightness(settings.brightness());
   power.setTimeouts(settings.dimAfterMs(), settings.sleepAfterMs());
 }
@@ -61,9 +62,8 @@ static void refreshStatus() {
 void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
-  M5.Display.setRotation(HYPER_ROTATION);            // ландшафт (боком) 240x135
-
   settings.begin();
+  M5.Display.setRotation(settings.rotation());       // ландшафт (боком) 240x135
   M5.Display.setBrightness(settings.brightness());
 
   // До создания canvas лаунчера: анимации на время нужна своя память (~130 КБ).
@@ -98,7 +98,10 @@ void loop() {
       screen = Screen::Home;
       home.markDirty();
     }
-    if (select) applySettings();       // яркость и таймауты меняются сразу
+    if (select) {
+      applySettings();   // яркость, поворот и таймауты вступают в силу сразу
+      menu.markDirty();
+    }
   }
 
   // Удержание PWR ~2 c — выключение.

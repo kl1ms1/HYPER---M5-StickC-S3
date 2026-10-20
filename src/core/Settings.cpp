@@ -4,6 +4,10 @@
 #include <Preferences.h>
 #endif
 
+#ifndef HYPER_ROTATION
+#define HYPER_ROTATION 1  // задаётся в platformio.ini, секция [hyper]
+#endif
+
 namespace hyper {
 namespace {
 
@@ -17,12 +21,14 @@ const char* const kBrightNames[] = {"25%", "50%", "75%", "100%"};
 const uint8_t kBrightValues[] = {64, 110, 170, 255};
 const char* const kSleepNames[] = {"30s", "1m", "3m", "Off"};
 const uint32_t kSleepMs[] = {30000, 60000, 180000, 0};
+const char* const kRotateNames[] = {"Normal", "Flip"};
 
 const OptionDef kDefs[kOptCount] = {
     {"Theme", kThemeNames, uint8_t(sizeof(kThemeNames) / sizeof(*kThemeNames))},
     {"Boot anim", kBootNames, uint8_t(sizeof(kBootNames) / sizeof(*kBootNames))},
     {"Brightness", kBrightNames, uint8_t(sizeof(kBrightNames) / sizeof(*kBrightNames))},
     {"Sleep", kSleepNames, uint8_t(sizeof(kSleepNames) / sizeof(*kSleepNames))},
+    {"Rotate", kRotateNames, uint8_t(sizeof(kRotateNames) / sizeof(*kRotateNames))},
 };
 
 constexpr const char* kNvsNamespace = "astra";
@@ -75,6 +81,10 @@ uint32_t Settings::sleepAfterMs() const { return kSleepMs[get(Opt::Sleep)]; }
 uint32_t Settings::dimAfterMs() const {
   const uint32_t s = sleepAfterMs();
   return s ? s / 3 : 0;  // приглушаем экран на трети пути до сна
+}
+
+uint8_t Settings::rotation() const {
+  return uint8_t((HYPER_ROTATION + 2 * get(Opt::Rotate)) % 4);
 }
 
 float Settings::bootSpeed() const {

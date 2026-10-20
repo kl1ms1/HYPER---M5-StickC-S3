@@ -15,7 +15,7 @@
 
 namespace hyper {
 
-enum class Opt : uint8_t { Theme, Boot, Brightness, Sleep, Count };
+enum class Opt : uint8_t { Theme, Boot, Brightness, Sleep, Rotate, Count };
 constexpr int kOptCount = int(Opt::Count);
 
 struct OptionDef {
@@ -40,11 +40,16 @@ class Settings {
   uint32_t sleepAfterMs() const;           // 0 — не засыпать
   uint32_t dimAfterMs() const;
 
+  // Поворот для setRotation. Оба варианта — ландшафт, отличаются на 180
+  // градусов, поэтому размер экрана не меняется и холст пересоздавать не надо.
+  uint8_t rotation() const;
+
   // Скорость boot-анимации: 0 — не показывать вовсе.
   float bootSpeed() const;
 
  private:
-  uint8_t v_[kOptCount] = {0, 0, 2, 1};    // тема, заставка, яркость 75%, сон 1 мин
+  // тема, заставка, яркость 75%, сон 1 мин, поворот как в platformio.ini
+  uint8_t v_[kOptCount] = {0, 0, 2, 1, 0};
 };
 
 extern Settings settings;
