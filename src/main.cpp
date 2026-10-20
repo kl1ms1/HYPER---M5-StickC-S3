@@ -1,10 +1,15 @@
-// HYPER — точка входа. Связывает лаунчер, питание и ввод.
+// HYPER / Astra OS — точка входа. Связывает boot-анимацию, лаунчер, питание и ввод.
 //
 // Это каркас: плитки ниже — нейтральные категории с легальными примерами
 // (пассивные сканеры, ИК-пульт). Логику модулей подключай в onOpen.
 #include <M5Unified.h>
+#include "core/Input.h"
+#include "ui/BootAnimation.h"
 #include "ui/HomeScreen.h"
 #include "power/PowerManager.h"
+
+using hyper::Key;
+namespace input = hyper::input;
 
 static hyper::HomeScreen   home;
 static hyper::PowerManager power;
@@ -32,29 +37,33 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);                         // ландшафт (боком) 240x135
-  canvas.createSprite(M5.Display.width(), M5.Display.height());
+  M5.Display.setBrightness(200);
 
+  // До создания canvas лаунчера: анимации на время нужна своя память (~130 КБ).
+  hyper::BootAnimation::play(M5.Display);
+
+  canvas.createSprite(M5.Display.width(), M5.Display.height());
   power.begin();
   buildLauncher();
   refreshStatus();
 }
 
 void loop() {
-  M5.update();
+  input::update();
 
   // Управление под 3 кнопки StickC S3.
-  if (M5.BtnA.wasClicked())   { home.next(); power.notifyActivity(); }  // A: перебор иконок
-  if (M5.BtnB.wasClicked())   { home.open(); power.notifyActivity(); }  // B: выбрать / войти
+  if (input::clicked(Key::Next))   { home.next(); power.notifyActivity(); }  // A: перебор иконок
+  if (input::clicked(Key::Select)) { home.open(); power.notifyActivity(); }  // B: выбрать / войти
 
   // PWR: короткое — назад/домой; удержание ~2 c — выключение.
-  if (M5.BtnPWR.wasClicked())        { home.home(); power.notifyActivity(); }
-  if (M5.BtnPWR.pressedFor(2000))    { M5.Power.powerOff(); }
+  if (input::clicked(Key::Back))        { home.home(); power.notifyActivity(); }
+  if (input::heldFor(Key::Back, 2000))  { M5.Power.powerOff(); }
 
   power.update();
 
   static uint32_t lastStatus = 0;
-  if (millis() - lastStatus > 5000) { refreshStatus(); lastStatus = millis(); }
+  if (lgfx::millis() - lastStatus > 5000) { refreshStatus(); lastStatus = lgfx::millis(); }
 
   if (home.render(canvas)) canvas.pushSprite(0, 0);
-  delay(16);  // ~60 fps cap; экономит ток
+  lgfx::delay(16);  // ~60 fps cap; экономит ток
 }
