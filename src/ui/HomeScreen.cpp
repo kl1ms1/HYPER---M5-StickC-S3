@@ -6,29 +6,33 @@ namespace {
 using gfx::Rgb;
 using gfx::rgb;
 
-// Палитра — та же, что в docs/ui-mockup.html (:root).
+const Rgb kBg = rgb(0x000000);
 const Rgb kAccent = rgb(0x39E6C3);
-const Rgb kWall0 = rgb(0x101A3A);
-const Rgb kWall1 = rgb(0x1B0F36);
-const Rgb kGlowBlue = rgb(0x6EA8FF);
-const Rgb kGlowTeal = rgb(0x39E6C3);
 const Rgb kInk = rgb(0xEAF2FF);
-const Rgb kInkDim = rgb(0x93A4C9);
-const Rgb kWhite = rgb(0xFFFFFF);
+const Rgb kInkDim = rgb(0x6C7A99);
 const Rgb kLowBatt = rgb(0xFF6B8A);
 
 // Разметка под экран 240x135 (ландшафт).
-constexpr float kStatusH = 26.f;
-constexpr float kIconHalf = 31.f;     // половина стороны иконки
-constexpr float kIconSelScale = 1.1f; // выбранная чуть крупнее
-constexpr float kIconCy = 70.f;       // центр иконок по вертикали
-constexpr float kLabelCy = 115.f;     // центр подписи
+constexpr float kStatusH = 21.f;
+constexpr float kTileCy = 66.f;       // центр карусели по вертикали
+constexpr float kTileHalf = 26.f;     // половина стороны центральной плитки
+constexpr float kSpacing = 58.f;      // шаг между соседними плитками
+constexpr float kLabelCy = 107.f;
+constexpr int kVisible = 2;           // сколько плиток от центра ещё рисуем
 
-// Шрифты берём крупные и уменьшаем со сглаживанием — так буквы не рассыпаются
-// в квадраты, как при setTextSize().
-const lgfx::IFont* const kTextFont = &fonts::FreeSansBold12pt7b;
+// Доводка ленты: доля оставшегося пути, съедаемая за 16 мс.
+constexpr float kScrollEase = 0.28f;
+
+const lgfx::IFont* const kStatusFont = &fonts::FreeSans9pt7b;
+const lgfx::IFont* const kLabelFont = &fonts::FreeSansBold9pt7b;
 const lgfx::IFont* const kGlyphFont = &fonts::FreeSansBold24pt7b;
-constexpr float kStatusZoom = 0.52f;
+
+// Плитка мельчает и гаснет по мере удаления от центра.
+float scaleAt(float d) { return 1.f / (1.f + 0.58f * d); }
+float fadeAt(float d) { return gfx::clamp01(1.f / (1.f + 1.25f * d)); }
+
+// На чёрном фоне прозрачность текста — это просто приглушение цвета.
+Rgb dim(Rgb c, float a) { return gfx::mix(kBg, c, gfx::clamp01(a)); }
 
 }  // namespace
 
@@ -40,147 +44,167 @@ void HomeScreen::setClock(const char* hhmm) {
   }
 }
 
-// Обои: диагональный градиент плюс два мягких цветных пятна, как в макете.
-// Упорядоченный дизеринг убирает полосы, неизбежные в RGB565 на тёмном фоне.
-void HomeScreen::drawWallpaper(gfx::Surface s) {
+bool HomeScreen::advanceScroll() {
+  const uint32_t now = lgfx::millis();
+  const uint32_t dt = lastFrame_ ? std::min<uint32_t>(now - lastFrame_, 100) : 16;
+  lastFrame_ = now;
+
+  if (tiles_.empty()) return false;
+
+  // Кратчайший путь по кольцу: с последнего приложения на первое лента едет
+  // вперёд, а не отматывает всю ленту назад.
+  const float n = float(tiles_.size());
+  float delta = float(sel_) - scroll_;
+  if (delta > n * 0.5f) delta -= n;
+  if (delta < -n * 0.5f) delta += n;
+
+  if (fabsf(delta) < 0.004f) {
+    scroll_ = float(sel_);
+    return false;
+  }
+  scroll_ += delta * gfx::clamp01(kScrollEase * dt / 16.f);
+  if (scroll_ < 0.f) scroll_ += n;
+  if (scroll_ >= n) scroll_ -= n;
+  return true;
+}
+
+// Фон чёрный: лишь еле заметное холодное свечение к центру, чтобы экран не был
+// плоской заливкой. Дизеринг убирает ступеньки на таких тёмных тонах.
+void HomeScreen::drawBackground(gfx::Surface s) {
   static const uint8_t kBayer[4][4] = {
       {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-  const float diag = 1.f / (s.w * 0.5f + s.h * 0.87f);
-  // Центры и радиусы пятен — доли экрана, как в radial-gradient макета.
-  const float b1x = s.w * 0.85f, b1y = s.h * 0.10f, b1rx = s.w * 0.38f, b1ry = s.h * 0.49f;
-  const float b2x = s.w * 0.08f, b2y = s.h * 0.95f, b2rx = s.w * 0.40f, b2ry = s.h * 0.53f;
-
+  const float cx = s.w * 0.5f;
+  const float irx = 1.f / (s.w * 0.62f), iry = 1.f / (s.h * 0.78f);
   for (int y = 0; y < s.h; ++y) {
     uint16_t* row = s.row(y);
+    const float dy = (y - kTileCy) * iry;
     for (int x = 0; x < s.w; ++x) {
-      Rgb c = gfx::mix(kWall0, kWall1, gfx::clamp01((x * 0.5f + y * 0.87f) * diag));
-
-      float dx = (x - b1x) / b1rx, dy = (y - b1y) / b1ry;
-      float d2 = dx * dx + dy * dy;
-      if (d2 < 1.f) {
-        const float k = (1.f - d2) * (1.f - d2) * 0.35f;
-        c = {int(c.r + kGlowBlue.r * k), int(c.g + kGlowBlue.g * k), int(c.b + kGlowBlue.b * k)};
-      }
-      dx = (x - b2x) / b2rx;
-      dy = (y - b2y) / b2ry;
-      d2 = dx * dx + dy * dy;
-      if (d2 < 1.f) {
-        const float k = (1.f - d2) * (1.f - d2) * 0.28f;
-        c = {int(c.r + kGlowTeal.r * k), int(c.g + kGlowTeal.g * k), int(c.b + kGlowTeal.b * k)};
-      }
-
+      const float dx = (x - cx) * irx;
+      const float d2 = dx * dx + dy * dy;
+      const float k = d2 < 1.f ? (1.f - d2) * (1.f - d2) : 0.f;
       const float dith = kBayer[y & 3][x & 3] / 16.f - 0.5f;
-      gfx::storePx(&row[x], gfx::pack565(int(c.r + dith * 6), int(c.g + dith * 5),
-                                         int(c.b + dith * 6)));
+      gfx::storePx(&row[x], gfx::pack565(int(3 * k + dith * 2), int(5 * k + dith * 2),
+                                         int(11 * k + dith * 3)));
     }
   }
 }
 
 void HomeScreen::drawBattery(gfx::Surface s, float right, float cy) {
-  constexpr float kW = 24.f, kH = 12.f;
+  constexpr float kW = 21.f, kH = 10.f;
   const float x0 = right - kW, y0 = cy - kH * 0.5f;
   const float x1 = right - 1.f, y1 = y0 + kH - 1.f;
 
-  gfx::strokeRoundRect(s, x0, y0, x1, y1, 3.f, 1.4f, kInk, 0.85f);
-  gfx::fillRoundRect(s, x1 + 1.f, cy - 3.f, x1 + 2.f, cy + 2.f, 1.f, kInk, 0.85f);
+  gfx::strokeRoundRect(s, x0, y0, x1, y1, 2.5f, 1.2f, kInkDim, 0.9f);
+  gfx::fillRoundRect(s, x1 + 1.f, cy - 2.f, x1 + 2.f, cy + 1.f, 1.f, kInkDim, 0.9f);
 
   const float inner = (kW - 5.f) * gfx::clamp01(batt_ / 100.f);
-  if (inner >= 1.f) {
-    const Rgb fill = batt_ > 20 ? kAccent : kLowBatt;
-    gfx::fillRoundRect(s, x0 + 2.f, y0 + 2.f, x0 + 2.f + inner, y1 - 2.f, 1.5f, fill, 1.f);
-  }
+  if (inner >= 1.f)
+    gfx::fillRoundRect(s, x0 + 2.f, y0 + 2.f, x0 + 2.f + inner, y1 - 2.f, 1.f,
+                       batt_ > 20 ? kAccent : kLowBatt, 1.f);
 }
 
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s) {
-  const float cy = kStatusH * 0.5f;
+  const float cy = kStatusH * 0.5f - 1.f;
 
-  // Лёгкая стеклянная полоса сверху, чтобы статус-бар отделялся от обоев.
-  for (int y = 0; y < int(kStatusH); ++y) {
-    const float a = 0.16f * (1.f - y / kStatusH);
-    uint16_t* row = s.row(y);
-    for (int x = 0; x < s.w; ++x) gfx::blendPx(&row[x], kWhite, a);
-  }
-
-  // Акцентная точка после «HYPER» рисуется фигурой: в шрифтах GFX только ASCII.
-  const float logoW = gfx::textWidth("HYPER", kTextFont, kStatusZoom);
-  gfx::textAA(g, "HYPER", 7.f, cy, kTextFont, kStatusZoom, kInk, gfx::Align::Left);
-  const float dotX = 7.f + logoW + 3.f;
-  gfx::fillRoundRect(s, dotX, cy - 1.f, dotX + 2.f, cy + 1.f, 1.5f, kAccent, 1.f);
+  gfx::textAA(g, "ASTRA", 8.f, cy, kStatusFont, 1.f, dim(kInk, 0.72f), gfx::Align::Left);
 
   if (!clock_.empty())
-    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kTextFont, kStatusZoom, kInk);
+    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kStatusFont, 1.f, dim(kInk, 0.9f));
 
   if (batt_ >= 0) {
-    const float battRight = s.w - 7.f;
-    drawBattery(s, battRight, cy);
+    const float right = s.w - 8.f;
+    drawBattery(s, right, cy);
     char pct[8];
     snprintf(pct, sizeof(pct), "%d%%", batt_);
-    gfx::textAA(g, pct, battRight - 28.f, cy, kTextFont, kStatusZoom, kInkDim, gfx::Align::Right);
+    gfx::textAA(g, pct, right - 25.f, cy, kStatusFont, 1.f, kInkDim, gfx::Align::Right);
+  }
+
+  // Тонкая линия под статус-баром вместо стеклянной плашки.
+  gfx::fillRoundRect(s, 0.f, kStatusH, s.w - 1.f, kStatusH, 0.f, kInkDim, 0.22f);
+}
+
+void HomeScreen::drawTile(M5Canvas& g, gfx::Surface s, const AppTile& t, float cx, float cy,
+                          float scale, float fade) {
+  const float half = kTileHalf * scale;
+  if (half < 3.f || fade <= 0.02f) return;
+
+  const Rgb c1 = gfx::unpack565(t.c1), c2 = gfx::unpack565(t.c2);
+  const bool focused = fade > 0.85f;
+
+  // Выбранная плитка подсвечена своим цветом — как подсветка в Bruce, но мягкая.
+  if (focused) gfx::radialGlow(s, cx, cy, half * 2.6f, half * 2.4f, c1, 0.16f * fade);
+
+  // Тёмное стекло с лёгким оттенком приложения, а не заливка цветом: экран
+  // остаётся чёрным, цвет работает акцентом.
+  gfx::fillSquircle(s, cx, cy, half, dim(c1, 0.18f * fade), dim(c2, 0.10f * fade));
+  gfx::strokeSquircle(s, cx, cy, half, focused ? 1.6f : 1.2f, c1, (focused ? 0.85f : 0.40f) * fade);
+
+  // На дальних плитках символ уже нечитаем — не рисуем его вовсе.
+  if (scale > 0.55f) {
+    const float gz = gfx::fitZoom(t.glyph.c_str(), kGlyphFont, half * 1.25f, half * 1.1f, 0.8f);
+    gfx::textAA(g, t.glyph.c_str(), cx, cy, kGlyphFont, gz,
+                focused ? dim(kInk, fade) : dim(c1, 0.85f * fade));
   }
 }
 
-void HomeScreen::drawIcon(M5Canvas& g, gfx::Surface s, const AppTile& t, float cx, float cy,
-                          float half, float cellW, bool sel) {
-  const Rgb c1 = gfx::unpack565(t.c1), c2 = gfx::unpack565(t.c2);
+void HomeScreen::drawIndicator(gfx::Surface s, int w, int h) {
+  const int n = (int)tiles_.size();
+  if (n < 2) return;
+  constexpr float kDot = 3.f, kOn = 9.f, kGap = 4.f;
 
-  // Выделение: цветное свечение под иконкой и кольцо вокруг неё.
-  if (sel) gfx::radialGlow(s, cx, cy + half * 0.3f, half * 2.3f, half * 2.1f, kAccent, 0.30f);
-
-  gfx::squircleShadow(s, cx, cy, half, half * 0.22f, 9.f, 0.45f);
-  gfx::fillSquircle(s, cx, cy, half, c1, c2);
-  gfx::squircleGloss(s, cx, cy, half, 0.5f);
-  gfx::strokeSquircle(s, cx, cy, half, 1.2f, kWhite, 0.25f);
-  if (sel) gfx::strokeSquircle(s, cx, cy, half + 2.6f, 2.2f, kAccent, 0.95f);
-
-  // Символ внутри иконки: вписываем по ширине, чтобы «IR» не вылезало.
-  const float gz = gfx::fitZoom(t.glyph.c_str(), kGlyphFont, half * 1.15f, half * 1.0f, 0.75f);
-  gfx::textAA(g, t.glyph.c_str(), cx, cy, kGlyphFont, gz, kWhite);
-
-  // Подпись под иконкой.
-  const float lz = gfx::fitZoom(t.name.c_str(), kTextFont, cellW - 10.f, 15.f, 0.5f);
-  gfx::textAA(g, t.name.c_str(), cx, kLabelCy, kTextFont, lz, sel ? kAccent : kInkDim);
-}
-
-void HomeScreen::drawPageDots(gfx::Surface s, int w, int h) {
-  const int pc = pageCount();
-  if (pc < 2) return;
-  constexpr float kDot = 3.f, kOn = 8.f, kGap = 5.f;
-
-  float total = 0.f;
-  for (int p = 0; p < pc; ++p) total += (p == page() ? kOn : kDot) + kGap;
-  total -= kGap;
-
+  const float total = (n - 1) * (kDot + kGap) + kOn;
   float x = w * 0.5f - total * 0.5f;
-  const float cy = h - 6.f;
-  for (int p = 0; p < pc; ++p) {
-    const bool on = (p == page());
+  const float cy = h - 7.f;
+  for (int i = 0; i < n; ++i) {
+    const bool on = (i == sel_);
     const float len = on ? kOn : kDot;
     gfx::fillRoundRect(s, x, cy - kDot * 0.5f, x + len - 1.f, cy + kDot * 0.5f - 1.f, kDot * 0.5f,
-                       on ? kAccent : kInkDim, on ? 1.f : 0.45f);
+                       on ? kAccent : kInkDim, on ? 1.f : 0.35f);
     x += len + kGap;
   }
 }
 
 bool HomeScreen::render(M5Canvas& g) {
-  if (!dirty_) return false;
+  const bool moving = advanceScroll();
+  if (!dirty_ && !moving) return false;
   gfx::Surface s = gfx::surfaceOf(g);
   if (!s) return false;  // холст не 16-битный — рисовать нечем
 
-  drawWallpaper(s);
+  drawBackground(s);
   drawStatusBar(g, s);
 
-  const float cellW = float(s.w) / kCols;
-  const int base = page() * kPerPage;
-  for (int k = 0; k < kPerPage; ++k) {
-    const int i = base + k;
-    if (i >= (int)tiles_.size()) break;
-    const bool sel = (i == sel_);
-    drawIcon(g, s, tiles_[i], (k % kCols) * cellW + cellW * 0.5f, kIconCy,
-             kIconHalf * (sel ? kIconSelScale : 1.f), cellW, sel);
+  const int n = (int)tiles_.size();
+  if (n > 0) {
+    const float cx = s.w * 0.5f;
+    const int center = (int)lroundf(scroll_);   // ближайшее к центру приложение
+    const float frac = scroll_ - float(center);  // -0.5 .. 0.5, сдвиг ленты
+
+    // На коротком списке соседей меньше, иначе одно приложение попало бы на
+    // экран дважды.
+    const int span = std::min(kVisible, (n - 1) / 2);
+
+    // От дальних плиток к центральной, чтобы выбранная легла поверх соседних.
+    for (int off = span; off >= 1; --off)
+      for (int dir = -1; dir <= 1; dir += 2) {
+        const float d = fabsf(off * dir - frac);
+        const int i = ((center + off * dir) % n + n) % n;
+        drawTile(g, s, tiles_[i], cx + (off * dir - frac) * kSpacing, kTileCy, scaleAt(d),
+                 fadeAt(d));
+      }
+    const int i = (center % n + n) % n;
+    drawTile(g, s, tiles_[i], cx - frac * kSpacing, kTileCy, scaleAt(fabsf(frac)),
+             fadeAt(fabsf(frac)));
+
+    // Подпись выбранного приложения гаснет, пока лента едет.
+    const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
+    if (a > 0.02f) {
+      const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kLabelFont, s.w - 24.f, 22.f, 1.f);
+      gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kLabelFont, lz, dim(kInk, a));
+    }
   }
 
-  drawPageDots(s, s.w, s.h);
-  dirty_ = false;
+  drawIndicator(s, s.w, s.h);
+  dirty_ = moving;
   return true;
 }
 

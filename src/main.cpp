@@ -3,6 +3,11 @@
 // Это каркас: плитки ниже — нейтральные категории с легальными примерами
 // (пассивные сканеры, ИК-пульт). Логику модулей подключай в onOpen.
 #include <M5Unified.h>
+
+#ifndef HYPER_ROTATION
+#define HYPER_ROTATION 3  // ландшафт; поворот задаётся в platformio.ini
+#endif
+
 #include "core/Input.h"
 #include "ui/BootAnimation.h"
 #include "ui/HomeScreen.h"
@@ -36,7 +41,7 @@ static void refreshStatus() {
 void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
-  M5.Display.setRotation(1);                         // ландшафт (боком) 240x135
+  M5.Display.setRotation(HYPER_ROTATION);            // ландшафт (боком) 240x135
   M5.Display.setBrightness(200);
 
   // До создания canvas лаунчера: анимации на время нужна своя память (~130 КБ).

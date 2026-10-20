@@ -26,7 +26,8 @@ inline float sdRoundRect(float px, float py, float hx, float hy, float r) {
 // Покрытие пикселя: 1 внутри, 0 снаружи, по краю — плавный переход в 1 px.
 inline float coverage(float sd) { return clamp01(0.5f - sd); }
 
-constexpr int kTextPad = 3;  // поля вокруг глифов во временном спрайте
+constexpr int kTextPad = 3;    // поля вокруг глифов во временном спрайте
+constexpr float kDirectZoom = 0.92f;  // ближе к 1 — рисуем шрифтом как есть
 
 }  // namespace
 
@@ -194,6 +195,18 @@ float fitZoom(const char* text, const lgfx::IFont* font, float maxW, float maxH,
 void textAA(M5Canvas& dst, const char* text, float x, float y, const lgfx::IFont* font, float zoom,
             Rgb col, Align align) {
   if (!text || !*text || zoom <= 0.01f) return;
+
+  // Шрифт почти в натуральную величину рисуем напрямую: уменьшение размывает
+  // тонкие штрихи, и мелкий текст выходит мыльным, а не гладким.
+  if (zoom >= kDirectZoom) {
+    dst.setFont(font);
+    dst.setTextColor(pack565(col));
+    dst.setTextDatum(align == Align::Left    ? middle_left
+                     : align == Align::Right ? middle_right
+                                             : middle_center);
+    dst.drawString(text, int(lroundf(x)), int(lroundf(y)));
+    return;
+  }
 
   M5Canvas t;
   t.setColorDepth(16);

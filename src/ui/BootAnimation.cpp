@@ -105,7 +105,7 @@ using gfx::Rgb;
 using gfx::storePx;
 using gfx::Surface;
 
-// Deep-space gradient with a soft violet nebula behind the word.
+// Near-black backdrop with a faint violet haze behind the word.
 // Ordered dithering hides RGB565 banding in the dark tones.
 void buildBackground(Surface s) {
   static const uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -114,14 +114,14 @@ void buildBackground(Surface s) {
   for (int y = 0; y < s.h; ++y) {
     const float v = float(y) / float(s.h - 1);
     for (int x = 0; x < s.w; ++x) {
-      float r = lerpf(9, 16, v), g = lerpf(7, 9, v), b = lerpf(26, 40, v);
+      float r = lerpf(2, 5, v), g = lerpf(2, 4, v), b = lerpf(5, 12, v);
       const float dx = (x - cx) * rx, dy = (y - cy) * ry;
       const float d2 = dx * dx + dy * dy;
       if (d2 < 1.f) {
         const float glow = (1.f - d2) * (1.f - d2);
-        r += 48 * glow;
-        g += 26 * glow;
-        b += 100 * glow;
+        r += 14 * glow;
+        g += 7 * glow;
+        b += 30 * glow;
       }
       const float dith = kBayer[y & 3][x & 3] / 16.f - 0.5f;
       storePx(&s.px[y * s.w + x], pack565(int(r + dith * 8), int(g + dith * 4), int(b + dith * 8)));
@@ -471,7 +471,7 @@ void BootAnimation::play(M5GFX& display) {
     brighten(frame, bg, wordBox, ignite * 0.5f);
     // Additive bloom; drawn after brighten(), which treats any non-background pixel as a letter.
     gfx::radialGlow(frame, word.cx + slide, word.cy, word.halfW + 26.f, word.halfH + 22.f, bloomTint,
-             ignite * 0.45f);
+             ignite * 0.30f);
 
     // "OS" whooshes up from below the screen: stretched while fast, a small
     // squash on landing, with a light smear trailing underneath.
