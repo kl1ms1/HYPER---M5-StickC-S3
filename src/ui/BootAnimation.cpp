@@ -1,6 +1,7 @@
 #include "BootAnimation.h"
 
 #include <math.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
 
@@ -161,7 +162,7 @@ struct Box {
 };
 
 Box clip(Surface s, Box b) {
-  return {max(b.x0, 0), max(b.y0, 0), min(b.x1, s.w - 1), min(b.y1, s.h - 1)};
+  return {std::max(b.x0, 0), std::max(b.y0, 0), std::min(b.x1, s.w - 1), std::min(b.y1, s.h - 1)};
 }
 
 // Deep-space gradient with a soft violet nebula behind the word.
@@ -369,7 +370,7 @@ bool prepareLetters(Letter* letters, int screenW, int screenH, WordLayout& out) 
     int& total = i < kWordLen ? wordTotal : suffixTotal;
     prefix[i] = total;
     total += adv[i];
-    maxAdv = max(maxAdv, adv[i]);
+    maxAdv = std::max(maxAdv, adv[i]);
   }
 
   // Pass 1: find the vertical ink extent shared by all letters.
@@ -384,8 +385,8 @@ bool prepareLetters(Letter* letters, int screenW, int screenH, WordLayout& out) 
     for (int y = 0; y < probe.height(); ++y)
       for (int x = 0; x < probe.width(); ++x)
         if (probe.readPixel(x, y)) {
-          inkTop = min(inkTop, y);
-          inkBottom = max(inkBottom, y);
+          inkTop = std::min(inkTop, y);
+          inkBottom = std::max(inkBottom, y);
         }
   }
   probe.deleteSprite();
