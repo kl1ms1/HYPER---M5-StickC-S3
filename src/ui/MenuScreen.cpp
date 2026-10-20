@@ -41,11 +41,13 @@ bool MenuScreen::advanceScroll() {
   return true;
 }
 
-bool MenuScreen::activate() {
-  if (isBack(sel_)) return true;
+void MenuScreen::onSelect() {
+  if (isBack(sel_)) {
+    requestExit();
+    return;
+  }
   settings.cycle(Opt(sel_));
   dirty_ = true;
-  return false;
 }
 
 bool MenuScreen::render(M5Canvas& g) {
