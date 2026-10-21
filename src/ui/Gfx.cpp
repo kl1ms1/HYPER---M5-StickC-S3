@@ -4,18 +4,6 @@ namespace hyper {
 namespace gfx {
 namespace {
 
-// Суперэллипс |x/h|^4 + |y/h|^4 = 1 — форма иконки «как на айфоне»:
-// скругление плавно переходит в прямую сторону, без видимого стыка дуги.
-// Знаковое расстояние приближаем как f / |grad f| — этого хватает для
-// покрытия пикселя, а степень 4 считается без powf.
-inline float sdSquircle(float px, float py, float half) {
-  const float u2 = (px * px) / (half * half);
-  const float v2 = (py * py) / (half * half);
-  const float f = u2 * u2 + v2 * v2 - 1.f;
-  const float grad = (4.f / half) * sqrtf(u2 * u2 * u2 + v2 * v2 * v2);
-  return f / fmaxf(grad, 1e-4f);  // < 0 внутри
-}
-
 // Знаковое расстояние до скруглённого прямоугольника с полуразмерами hx, hy.
 inline float sdRoundRect(float px, float py, float hx, float hy, float r) {
   const float qx = fabsf(px) - (hx - r), qy = fabsf(py) - (hy - r);
@@ -37,76 +25,6 @@ Surface surfaceOf(M5Canvas& canvas) {
   auto* px = static_cast<uint16_t*>(canvas.getBuffer());
   if (!px) return {};
   return {px, canvas.width(), canvas.height()};
-}
-
-void fillSquircle(Surface s, float cx, float cy, float half, Rgb top, Rgb bottom, float alpha) {
-  if (!s || half < 0.5f || alpha <= 0.01f) return;
-  const Box b = clip(s, boxAround(cx, cy, half + 1.f, half + 1.f));
-  const float inv = 0.5f / half;
-  for (int y = b.y0; y <= b.y1; ++y) {
-    uint16_t* row = s.row(y);
-    const float py = y + 0.5f - cy;
-    const Rgb col = mix(top, bottom, clamp01((py + half) * inv));
-    for (int x = b.x0; x <= b.x1; ++x) {
-      const float c = coverage(sdSquircle(x + 0.5f - cx, py, half));
-      if (c > 0.f) blendPx(&row[x], col, c * alpha);
-    }
-  }
-}
-
-void strokeSquircle(Surface s, float cx, float cy, float half, float width, Rgb col, float alpha) {
-  if (!s || half < 0.5f || alpha <= 0.01f) return;
-  const float reach = half + width + 1.f;
-  const Box b = clip(s, boxAround(cx, cy, reach, reach));
-  const float hw = width * 0.5f;
-  for (int y = b.y0; y <= b.y1; ++y) {
-    uint16_t* row = s.row(y);
-    const float py = y + 0.5f - cy;
-    for (int x = b.x0; x <= b.x1; ++x) {
-      const float c = coverage(fabsf(sdSquircle(x + 0.5f - cx, py, half)) - hw);
-      if (c > 0.f) blendPx(&row[x], col, c * alpha);
-    }
-  }
-}
-
-void squircleShadow(Surface s, float cx, float cy, float half, float dy, float blur, float alpha) {
-  if (!s || half < 0.5f || alpha <= 0.01f) return;
-  const float reach = half + blur + 1.f;
-  const Box b = clip(s, boxAround(cx, cy + dy, reach, reach));
-  const float inv = 1.f / blur;
-  for (int y = b.y0; y <= b.y1; ++y) {
-    uint16_t* row = s.row(y);
-    const float py = y + 0.5f - cy - dy;
-    for (int x = b.x0; x <= b.x1; ++x) {
-      const float sd = sdSquircle(x + 0.5f - cx, py, half);
-      if (sd >= blur) continue;
-      // Внутри тень максимальна, наружу спадает квадратично.
-      const float k = sd <= 0.f ? 1.f : (1.f - sd * inv) * (1.f - sd * inv);
-      mulPx(&row[x], 1.f - k * alpha);
-    }
-  }
-}
-
-void squircleGloss(Surface s, float cx, float cy, float half, float alpha) {
-  if (!s || half < 0.5f || alpha <= 0.01f) return;
-  const Box b = clip(s, boxAround(cx, cy, half + 1.f, half + 1.f));
-  // Центр блика примерно там же, где в макете: circle at 32% 26%.
-  const float gx = cx - half * 0.36f, gy = cy - half * 0.48f;
-  const float gr = half * 0.62f, invGr = 1.f / gr;
-  const Rgb white = {255, 255, 255};
-  for (int y = b.y0; y <= b.y1; ++y) {
-    uint16_t* row = s.row(y);
-    const float py = y + 0.5f - cy;
-    for (int x = b.x0; x <= b.x1; ++x) {
-      const float inside = coverage(sdSquircle(x + 0.5f - cx, py, half));
-      if (inside <= 0.f) continue;
-      const float dx = (x + 0.5f - gx) * invGr, dy = (y + 0.5f - gy) * invGr;
-      const float d2 = dx * dx + dy * dy;
-      if (d2 >= 1.f) continue;
-      const float k = (1.f - d2) * (1.f - d2);
-      blendPx(&row[x], white, k * alpha * inside);
-    }
-  }
 }
 
 void radialGlow(Surface s, float cx, float cy, float rx, float ry, Rgb col, float alpha) {
@@ -159,6 +77,24 @@ void strokeRoundRect(Surface s, float x0, float y0, float x1, float y1, float ra
       if (c > 0.f) blendPx(&row[x], col, c * alpha);
     }
   }
+}
+
+const Rgb kBlack = {0, 0, 0};
+const Rgb kInk = rgb(0xE6ECF2);
+const Rgb kInkDim = rgb(0x707880);
+
+void clearScreen(Surface s) {
+  if (!s) return;
+  const int n = s.w * s.h;
+  for (int i = 0; i < n; ++i) s.px[i] = 0;
+}
+
+void highlightRow(Surface s, float w, float y0, float y1, Rgb accent) {
+  fillRoundRect(s, 0.f, y0, w - 1.f, y1, 0.f, accent, 1.f);
+}
+
+void divider(Surface s, float w, float y, Rgb col, float alpha) {
+  fillRoundRect(s, 0.f, y, w - 1.f, y, 0.f, col, alpha);
 }
 
 void darken(Surface s, float k) {

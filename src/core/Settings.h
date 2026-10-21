@@ -1,6 +1,6 @@
 #pragma once
 //
-// Settings — настройки Astra OS: тема, заставка, яркость, сон.
+// Settings — настройки Astra OS: цвет, вид лаунчера, заставка, яркость, сон.
 //
 // Каждая настройка — это выбор из нескольких вариантов, описанный таблицей
 // OptionDef. Благодаря этому экран настроек не знает про конкретные пункты и
@@ -15,7 +15,7 @@
 
 namespace hyper {
 
-enum class Opt : uint8_t { Launcher, Theme, Boot, Brightness, Sleep, Rotate, Count };
+enum class Opt : uint8_t { Launcher, Color, Boot, Brightness, Sleep, Rotate, Count };
 constexpr int kOptCount = int(Opt::Count);
 
 struct OptionDef {
@@ -35,7 +35,7 @@ class Settings {
   void cycle(Opt o);                       // следующий вариант по кругу
   const char* choiceName(Opt o) const;     // подпись текущего варианта
 
-  gfx::Rgb accent() const;                 // цвет темы
+  gfx::Rgb accent() const;                 // единственный цвет интерфейса
   uint8_t  brightness() const;             // 0..255 для setBrightness
   uint32_t sleepAfterMs() const;           // 0 — не засыпать
   uint32_t dimAfterMs() const;
@@ -48,11 +48,12 @@ class Settings {
   float bootSpeed() const;
 
   // Каким показывать главный экран.
-  enum class Style : uint8_t { Carousel, List };
+  enum class Style : uint8_t { List, Carousel };
   Style launcherStyle() const { return Style(get(Opt::Launcher)); }
 
  private:
-  // лаунчер, тема, заставка, яркость 75%, сон 1 мин, поворот как в platformio.ini
+  // лаунчер списком, зелёный, заставка, яркость 75%, сон 1 мин, поворот как
+  // в platformio.ini
   uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0};
 };
 

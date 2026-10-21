@@ -13,8 +13,10 @@ namespace {
 
 // Подписи по-английски, как и названия приложений: встроенные шрифты M5GFX
 // содержат только латиницу.
-const char* const kThemeNames[] = {"Aqua", "Violet", "Amber", "Rose", "Ice"};
-const uint32_t kThemeColors[] = {0x39E6C3, 0x9B7FFF, 0xFFB13D, 0xFF6B8A, 0x6EA8FF};
+// Один цвет на весь интерфейс, как в Bruce: остальное — белый и серый на
+// чёрном. Оттенки терминальные, а не пастельные.
+const char* const kColorNames[] = {"Green", "Amber", "Cyan", "Red", "White", "Magenta"};
+const uint32_t kColorValues[] = {0x33FF77, 0xFFB000, 0x00E5FF, 0xFF3B30, 0xE6ECF2, 0xFF3BD0};
 
 const char* const kBootNames[] = {"Full", "Short", "Off"};
 const char* const kBrightNames[] = {"25%", "50%", "75%", "100%"};
@@ -22,11 +24,11 @@ const uint8_t kBrightValues[] = {64, 110, 170, 255};
 const char* const kSleepNames[] = {"30s", "1m", "3m", "Off"};
 const uint32_t kSleepMs[] = {30000, 60000, 180000, 0};
 const char* const kRotateNames[] = {"Normal", "Flip"};
-const char* const kLauncherNames[] = {"Carousel", "List"};
+const char* const kLauncherNames[] = {"List", "Carousel"};
 
 const OptionDef kDefs[kOptCount] = {
     {"Launcher", kLauncherNames, uint8_t(sizeof(kLauncherNames) / sizeof(*kLauncherNames))},
-    {"Theme", kThemeNames, uint8_t(sizeof(kThemeNames) / sizeof(*kThemeNames))},
+    {"Color", kColorNames, uint8_t(sizeof(kColorNames) / sizeof(*kColorNames))},
     {"Boot anim", kBootNames, uint8_t(sizeof(kBootNames) / sizeof(*kBootNames))},
     {"Brightness", kBrightNames, uint8_t(sizeof(kBrightNames) / sizeof(*kBrightNames))},
     {"Sleep", kSleepNames, uint8_t(sizeof(kSleepNames) / sizeof(*kSleepNames))},
@@ -74,7 +76,7 @@ void Settings::cycle(Opt o) {
 
 const char* Settings::choiceName(Opt o) const { return kDefs[int(o)].choices[get(o)]; }
 
-gfx::Rgb Settings::accent() const { return gfx::rgb(kThemeColors[get(Opt::Theme)]); }
+gfx::Rgb Settings::accent() const { return gfx::rgb(kColorValues[get(Opt::Color)]); }
 
 uint8_t Settings::brightness() const { return kBrightValues[get(Opt::Brightness)]; }
 

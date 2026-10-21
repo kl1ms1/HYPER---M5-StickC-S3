@@ -99,13 +99,13 @@ static void buildMenus() {
 }
 
 static void buildLauncher() {
-  // name, glyph, c1, c2 (RGB565), onOpen
-  home.add({"Wi-Fi",     "W", 0x07FF, 0x2D1F, []{ pushScreen(&wifiMenu); }});
-  home.add({"Bluetooth", "B", 0x6D1F, 0x9B7F, []{ pushScreen(&bleMenu); }});
-  home.add({"Infrared",  "IR",0xFCC0, 0xFB2C, []{ pushScreen(&irMenu); }});
-  home.add({"Tools",     "U", 0x27F5, 0x2D1F, []{ pushScreen(&toolsMenu); }});
-  home.add({"System",    "i", 0x8E7F, 0x6C7F, []{ pushScreen(&systemMenu); }});
-  home.add({"Settings",  "S", 0xCE59, 0x8410, []{ pushScreen(&menu); }});
+  // name, glyph (метка слева), onOpen
+  home.add({"Wi-Fi",     "WF", []{ pushScreen(&wifiMenu); }});
+  home.add({"Bluetooth", "BT", []{ pushScreen(&bleMenu); }});
+  home.add({"Infrared",  "IR", []{ pushScreen(&irMenu); }});
+  home.add({"Tools",     "TL", []{ pushScreen(&toolsMenu); }});
+  home.add({"System",    "SY", []{ pushScreen(&systemMenu); }});
+  home.add({"Settings",  "ST", []{ pushScreen(&menu); }});
 }
 
 // Настройки, которые нужно применить к железу после изменения.

@@ -3,12 +3,14 @@
 // HomeScreen — главный экран Astra OS для M5StickC S3 (ландшафт, ~240x135).
 //
 // Два вида на выбор (настройка Launcher):
-//   Carousel — выбранное приложение в центре крупно, соседние мельче и
-//     приглушённые; лента плавно доезжает до нового положения;
-//   List — вертикальный список с мелкими иконками, как на Flipper.
+//   List — плотный список строк, выбранная подсвечена заливкой (по умолчанию);
+//   Carousel — выбранное приложение в центре, соседние мельче по бокам.
 //
-// Приложение — ярлык (имя + символ + цвет + колбэк onOpen); что именно оно
-// делает, целиком в onOpen.
+// Весь интерфейс рисуется одним цветом из настроек: разноцветные плитки
+// читаются как игрушка, а один акцент на чёрном — как терминал.
+//
+// Приложение — ярлык (имя + метка + колбэк onOpen); что именно оно делает,
+// целиком в onOpen.
 //
 // Рисуется через ui/Gfx: фигуры и текст со сглаживанием, поэтому холст должен
 // быть 16-битным (setColorDepth(16) до createSprite).
@@ -24,9 +26,7 @@ namespace hyper {
 
 struct AppTile {
   std::string name;
-  std::string glyph;                 // 1-2 символа
-  uint16_t    c1 = 0x07FF;           // цвет приложения (RGB565)
-  uint16_t    c2 = 0x3D7F;           // второй тон для подсветки плитки
+  std::string glyph;                 // 1-2 символа — метка приложения
   std::function<void()> onOpen = nullptr;
 };
 
@@ -60,14 +60,10 @@ class HomeScreen {
   bool advanceScroll();
   bool advanceListScroll();
 
-  void drawBackground(gfx::Surface s);
-  void drawCarousel(M5Canvas& g, gfx::Surface s);
-  void drawList(M5Canvas& g, gfx::Surface s);
-  void drawStatusBar(M5Canvas& g, gfx::Surface s);
-  void drawBattery(gfx::Surface s, float right, float cy);
-  void drawTile(M5Canvas& g, gfx::Surface s, const AppTile& t, float cx, float cy, float scale,
-                float fade);
-  void drawIndicator(gfx::Surface s, int w, int h);
+  void drawCarousel(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
+  void drawList(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
+  void drawStatusBar(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
+  void drawBattery(gfx::Surface s, float right, float cy, gfx::Rgb accent);
 
   std::vector<AppTile> tiles_;
   int         sel_  = 0;

@@ -123,24 +123,10 @@ inline float progress(uint32_t t, uint32_t start, uint32_t dur) {
 // Везде покрытие пикселя считается по расстоянию до края, поэтому края мягкие.
 // ---------------------------------------------------------------------------
 
-// Скруглённый квадрат «как на айфоне» (суперэллипс), залитый вертикальным
-// градиентом top -> bottom.
-void fillSquircle(Surface s, float cx, float cy, float half, Rgb top, Rgb bottom,
-                  float alpha = 1.f);
-
-// Контур того же суперэллипса шириной width.
-void strokeSquircle(Surface s, float cx, float cy, float half, float width, Rgb col, float alpha);
-
-// Мягкая тень под иконкой: та же форма, смещена вниз и размыта.
-void squircleShadow(Surface s, float cx, float cy, float half, float dy, float blur, float alpha);
-
-// Стеклянный блик в левом верхнем углу иконки.
-void squircleGloss(Surface s, float cx, float cy, float half, float alpha);
-
 // Мягкое эллиптическое свечение (сложением).
 void radialGlow(Surface s, float cx, float cy, float rx, float ry, Rgb col, float alpha);
 
-// Скруглённый прямоугольник по углам (x0,y0)-(x1,y1) включительно.
+// Прямоугольник по углам (x0,y0)-(x1,y1) включительно; radius 0 — острые углы.
 void fillRoundRect(Surface s, float x0, float y0, float x1, float y1, float radius, Rgb col,
                    float alpha = 1.f);
 void strokeRoundRect(Surface s, float x0, float y0, float x1, float y1, float radius, float width,
@@ -152,6 +138,25 @@ void darken(Surface s, float k);
 // ---------------------------------------------------------------------------
 // Текст
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Единый стиль интерфейса: чёрный фон, один акцентный цвет из настроек,
+// остальное — белый и серый. Выбранная строка заливается акцентом, а текст на
+// ней становится чёрным, как подсветка в терминале.
+// ---------------------------------------------------------------------------
+
+extern const Rgb kBlack;
+extern const Rgb kInk;     // обычный текст
+extern const Rgb kInkDim;  // второстепенный текст
+
+// Залить весь холст чёрным.
+void clearScreen(Surface s);
+
+// Полоса подсветки строки: от y0 до y1 во всю ширину.
+void highlightRow(Surface s, float w, float y0, float y1, Rgb accent);
+
+// Горизонтальная разделительная линия.
+void divider(Surface s, float w, float y, Rgb col, float alpha = 0.3f);
 
 enum class Align : uint8_t { Left, Center, Right };
 
