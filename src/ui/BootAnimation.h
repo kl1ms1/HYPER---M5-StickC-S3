@@ -1,29 +1,26 @@
 #pragma once
-
+//
+// BootAnimation — загрузка в духе консоли Linux.
+//
+//   1. в пустом терминале мигает курсор после приглашения «$»;
+//   2. по буквам набирается «astra os», пауза, Enter;
+//   3. снизу побежали строки лога: время слева приглушённое, сообщение
+//      ярким цветом темы; когда строки заполняют экран, лог прокручивается;
+//   4. экран дважды мигает заливкой и гаснет.
+//
+// Шрифт моноширинный (6x8), поэтому отметки времени стоят ровной колонкой, и
+// рисуется он как есть, без сглаживания — так и выглядит консоль.
+//
+// Цвет берётся из настроек: по умолчанию зелёный, как весь интерфейс.
+//
 #include <M5Unified.h>
 
 namespace hyper {
 
-// Boot animation for Astra OS (~5 s):
-//   1. a bright sparkle flashes in the centre and the letters of "Astra"
-//      burst out of it, spinning and popping into place with an overshoot;
-//   2. a light shine sweeps across the word;
-//   3. rounded four-point sparkles bloom around the word in two waves,
-//      the "hero" sparkles stay and gently pulse;
-//   4. "Astra" lights up and slides left while "OS" whooshes up from below
-//      the screen next to it; the sparkles stay where they are;
-//   5. the frame fades to black.
-//
-// Everything is drawn into one off-screen canvas (240x135x16 bit) and pushed
-// in a single transfer, so there is no flicker. Animation is time-based:
-// a slower frame rate only skips frames, never slows the timeline.
-// Needs ~130 KB of RAM while playing; call it before allocating other
-// full-screen sprites.
 class BootAnimation {
  public:
-  // Blocking. Returns when the animation has finished. Any button press
-  // jumps straight to the final frame and the fade-out.
-  // speed scales the timeline: 2 plays it twice as fast, 0 skips it entirely.
+  // Блокирует до конца показа. Любая кнопка перематывает к миганию и выходу.
+  // speed ускоряет весь сценарий: 2 — вдвое быстрее, 0 — не показывать.
   static void play(M5GFX& display, float speed = 1.f);
 };
 
