@@ -103,7 +103,7 @@ void HomeScreen::drawBattery(gfx::Surface s, float right, float cy, Rgb accent) 
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const float cy = kStatusH * 0.5f - 1.f;
 
-  gfx::textAA(g, "ASTRA", kTagX, cy, kBoldFont, kStatusZoom, accent, gfx::Align::Left);
+  gfx::textAA(g, "Astra OS", kTagX, cy, kBoldFont, kStatusZoom, accent, gfx::Align::Left);
 
   if (!clock_.empty())
     gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kFont, kStatusZoom, kInk, gfx::Align::Center,

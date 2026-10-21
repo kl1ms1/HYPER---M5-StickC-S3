@@ -14,7 +14,7 @@ const uint32_t kTints[] = {0xFFFFFF, 0xFFE0B0, 0xFF4030};
 const char* const kTintNames[] = {"white", "warm", "red"};
 const uint8_t kLevels[] = {64, 128, 192, 255};
 
-const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
+const lgfx::IFont* const kFont = gfx::kUiFont;
 
 }  // namespace
 
@@ -54,7 +54,7 @@ bool TorchApp::render(M5Canvas& g) {
   char buf[48];
   snprintf(buf, sizeof(buf), "%s  %d%%   B tint  A level  PWR back", kTintNames[tint_],
            (level_ + 1) * 25);
-  gfx::textAA(g, buf, s.w * 0.5f, s.h - 11.f, kFont, 0.5f, {0, 0, 0}, gfx::Align::Center, 0.45f);
+  gfx::textAA(g, buf, s.w * 0.5f, s.h - 9.f, kFont, 0.44f, gfx::kBlack, gfx::Align::Center, 0.5f);
   return true;
 }
 

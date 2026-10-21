@@ -11,15 +11,13 @@
 namespace hyper {
 namespace {
 
+using gfx::kInk;
+using gfx::kInkDim;
 using gfx::Rgb;
-using gfx::rgb;
-
-const Rgb kInk = rgb(0xEAF2FF);
-const Rgb kInkDim = rgb(0x6C7A99);
 
 const lgfx::IFont* const kBigFont = &fonts::FreeSansBold24pt7b;
-const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kBoldFont = &fonts::FreeSansBold12pt7b;
+const lgfx::IFont* const kFont = gfx::kUiFont;
+const lgfx::IFont* const kBoldFont = gfx::kUiBoldFont;
 
 const char* const kWeekDays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -100,41 +98,46 @@ bool ClockApp::render(M5Canvas& g) {
 
   gfx::Surface s = gfx::surfaceOf(g);
   if (!s) return false;
-  for (int i = 0, n = s.w * s.h; i < n; ++i) gfx::storePx(&s.px[i], 0);
+  gfx::clearScreen(s);
 
   const Rgb accent = settings.accent();
   const float cx = s.w * 0.5f;
+  gfx::header(g, s, "Clock", running_ ? "running" : "", accent);
 
   // Часы с минутами крупно, секунды мельче сбоку; центрируем всю группу,
   // иначе она уезжает влево на ширину секунд.
   char hhmm[8], sec[4];
   snprintf(hhmm, sizeof(hhmm), "%02d:%02d", w.h, w.m);
   snprintf(sec, sizeof(sec), "%02d", w.s);
-  constexpr float kBigZoom = 0.92f, kSecZoom = 0.7f, kSecGap = 7.f;
+  constexpr float kBigZoom = 0.9f, kSecZoom = 0.66f, kSecGap = 7.f;
   const float wBig = gfx::textWidth(hhmm, kBigFont, kBigZoom);
   const float wSec = gfx::textWidth(sec, kBoldFont, kSecZoom);
   const float left = cx - (wBig + kSecGap + wSec) * 0.5f;
-  gfx::textAA(g, hhmm, left, 42.f, kBigFont, kBigZoom, kInk, gfx::Align::Left);
-  gfx::textAA(g, sec, left + wBig + kSecGap, 50.f, kBoldFont, kSecZoom, accent, gfx::Align::Left);
+  gfx::textAA(g, hhmm, left, 48.f, kBigFont, kBigZoom, kInk, gfx::Align::Left);
+  gfx::textAA(g, sec, left + wBig + kSecGap, 56.f, kBoldFont, kSecZoom, accent, gfx::Align::Left);
 
   char buf[32];
-
   if (w.valid) {
     snprintf(buf, sizeof(buf), "%s, %d %s", kWeekDays[w.weekDay % 7], w.day,
              kMonths[(w.month - 1) % 12]);
   } else {
     snprintf(buf, sizeof(buf), "since boot");
   }
-  gfx::textAA(g, buf, cx, 72.f, kFont, 0.6f, kInkDim);
+  gfx::textAA(g, buf, cx, 75.f, kFont, 0.52f, kInkDim);
 
-  // Секундомер.
-  gfx::fillRoundRect(s, 20.f, 84.f, s.w - 21.f, 110.f, 7.f, accent, running_ ? 0.16f : 0.08f);
-  gfx::strokeRoundRect(s, 20.f, 84.f, s.w - 21.f, 110.f, 7.f, 1.2f, accent, running_ ? 0.7f : 0.3f);
+  // Секундомер: на ходу — полоса акцентом с чёрными цифрами, на паузе контур.
+  constexpr float kSwTop = 88.f, kSwBottom = 110.f;
   snprintf(buf, sizeof(buf), "%02u:%02u.%02u", sw / 60000, sw / 1000 % 60, sw % 1000 / 10);
-  gfx::textAA(g, buf, cx, 97.f, kBoldFont, 0.72f, running_ ? accent : kInkDim);
+  if (running_) {
+    gfx::highlightRow(s, float(s.w), kSwTop, kSwBottom, accent);
+  } else {
+    gfx::strokeRoundRect(s, gfx::kUiPad, kSwTop, s.w - gfx::kUiPad - 1.f, kSwBottom, 0.f, 1.f,
+                         accent, 0.45f);
+  }
+  gfx::textAA(g, buf, cx, (kSwTop + kSwBottom) * 0.5f, kBoldFont, 0.66f,
+              running_ ? gfx::kBlack : kInkDim);
 
-  gfx::textAA(g, running_ ? "B stop   A reset   PWR back" : "B start   A reset   PWR back", cx,
-              125.f, kFont, 0.5f, kInkDim, gfx::Align::Center, 0.75f);
+  gfx::hint(g, s, running_ ? "B stop   A reset   PWR back" : "B start   A reset   PWR back");
   return true;
 }
 

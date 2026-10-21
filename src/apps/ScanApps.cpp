@@ -122,10 +122,7 @@ bool BleScanApp::render(M5Canvas& g) {
 
 namespace {
 
-const lgfx::IFont* const kChanFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kChanBold = &fonts::FreeSansBold12pt7b;
-const gfx::Rgb kChanInk = gfx::rgb(0xEAF2FF);
-const gfx::Rgb kChanDim = gfx::rgb(0x6C7A99);
+const lgfx::IFont* const kChanFont = gfx::kUiFont;
 
 }  // namespace
 
@@ -169,39 +166,39 @@ bool WifiChannelsApp::render(M5Canvas& g) {
 
   gfx::Surface s = gfx::surfaceOf(g);
   if (!s) return false;
-  for (int i = 0, n = s.w * s.h; i < n; ++i) gfx::storePx(&s.px[i], 0);
+  gfx::clearScreen(s);
 
   const gfx::Rgb accent = settings.accent();
   const float w = float(s.w);
-  gfx::textAA(g, "Channels", 10.f, 14.f, kChanBold, 0.58f, kChanInk, gfx::Align::Left);
-  gfx::fillRoundRect(s, 0.f, 26.f, w - 1.f, 26.f, 0.f, kChanDim, 0.22f);
+  char badge[16] = "";
+  if (state_ == radio::State::Done) snprintf(badge, sizeof(badge), "%d nets", total_);
+  gfx::header(g, s, "Channels", badge, accent);
 
   if (state_ != radio::State::Done) {
     gfx::textAA(g, state_ == radio::State::Failed ? "Scan failed" : "Scanning\xE2\x80\xA6",
-                w * 0.5f, 80.f, kChanFont, 0.58f, kChanDim);
+                w * 0.5f, 72.f, kChanFont, gfx::kUiZoom, gfx::kInkDim);
+    gfx::hint(g, s, "PWR back");
     return true;
   }
 
   // Столбик на канал: высота — доля от самого занятого канала.
-  constexpr float kBase = 110.f, kTop = 36.f;
-  const float step = (w - 16.f) / kChannels;
-  const float barW = step - 4.f;
+  constexpr float kBase = 104.f, kTop = 28.f;
+  const float step = (w - 2.f * gfx::kUiPad) / kChannels;
+  const float barW = step - 3.f;
   for (int i = 0; i < kChannels; ++i) {
-    const float x = 8.f + i * step;
+    const float x = gfx::kUiPad + i * step;
     const int count = perChannel_[i];
     const float h = peak_ ? (kBase - kTop) * float(count) / float(peak_) : 0.f;
-    gfx::fillRoundRect(s, x, kBase - 2.f, x + barW, kBase, 1.f, kChanDim, 0.35f);
+    gfx::fillRoundRect(s, x, kBase - 1.f, x + barW, kBase, 0.f, gfx::kInkDim, 0.4f);
     if (count)
-      gfx::fillRoundRect(s, x, kBase - std::max(h, 3.f), x + barW, kBase, 2.f, accent, 0.9f);
+      gfx::fillRoundRect(s, x, kBase - std::max(h, 2.f), x + barW, kBase, 0.f, accent, 1.f);
     char num[4];
     snprintf(num, sizeof(num), "%d", i + 1);
-    gfx::textAA(g, num, x + barW * 0.5f, 120.f, kChanFont, 0.42f, count ? kChanInk : kChanDim,
-                gfx::Align::Center, count ? 1.f : 0.5f);
+    gfx::textAA(g, num, x + barW * 0.5f, 114.f, kChanFont, 0.42f,
+                count ? gfx::kInk : gfx::kInkDim, gfx::Align::Center, count ? 1.f : 0.6f);
   }
 
-  char caption[32];
-  snprintf(caption, sizeof(caption), "%d networks   PWR back", total_);
-  gfx::textAA(g, caption, w - 10.f, 14.f, kChanFont, 0.5f, kChanDim, gfx::Align::Right);
+  gfx::hint(g, s, "B rescan   PWR back");
   return true;
 }
 

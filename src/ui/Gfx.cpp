@@ -97,6 +97,24 @@ void divider(Surface s, float w, float y, Rgb col, float alpha) {
   fillRoundRect(s, 0.f, y, w - 1.f, y, 0.f, col, alpha);
 }
 
+const lgfx::IFont* const kUiFont = &fonts::FreeSans12pt7b;
+const lgfx::IFont* const kUiBoldFont = &fonts::FreeSansBold12pt7b;
+
+void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent) {
+  if (!s) return;
+  const float w = float(s.w);
+  textAA(g, title, kUiPad, 9.f, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
+  if (badge && *badge)
+    textAA(g, badge, w - kUiPad, 9.f, kUiFont, kUiTitleZoom, kInkDim, Align::Right);
+  divider(s, w, kHeaderH - 1.f, kInkDim, 0.35f);
+}
+
+void hint(M5Canvas& g, Surface s, const char* text) {
+  if (!s || !text || !*text) return;
+  textAA(g, text, s.w * 0.5f, s.h - 7.f, kUiFont, 0.44f, mix(kBlack, kInkDim, 0.85f),
+         Align::Center);
+}
+
 void darken(Surface s, float k) {
   if (!s) return;
   const int n = s.w * s.h;

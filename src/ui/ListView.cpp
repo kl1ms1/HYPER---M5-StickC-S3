@@ -9,11 +9,9 @@ using gfx::kInk;
 using gfx::kInkDim;
 using gfx::Rgb;
 
-constexpr float kTitleCy = 9.f;
-constexpr float kSepY = 18.f;
-constexpr float kListTop = 19.f;
-constexpr float kRowH = 21.f;
-constexpr float kPad = 7.f;
+constexpr float kListTop = gfx::kHeaderH;
+constexpr float kRowH = gfx::kUiRowH;
+constexpr float kPad = gfx::kUiPad;
 constexpr float kScrollEase = 0.3f;
 
 // Полоски уровня сигнала справа от строки.
@@ -21,10 +19,8 @@ constexpr int kBarCount = 4;
 constexpr float kBarW = 3.f, kBarGap = 2.f;
 constexpr float kBarsW = kBarCount * kBarW + (kBarCount - 1) * kBarGap;
 
-const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kBoldFont = &fonts::FreeSansBold12pt7b;
-constexpr float kZoom = 0.56f;
-constexpr float kTitleZoom = 0.5f;
+const lgfx::IFont* const kFont = gfx::kUiFont;
+constexpr float kZoom = gfx::kUiZoom;
 
 void drawBars(gfx::Surface s, float right, float cy, int level, Rgb on, Rgb off, float offAlpha) {
   for (int i = 0; i < kBarCount; ++i) {
@@ -85,10 +81,7 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
   const float w = float(s.w);
 
   gfx::clearScreen(s);
-  gfx::textAA(g, title, kPad, kTitleCy, kBoldFont, kTitleZoom, accent, gfx::Align::Left);
-  if (badge && *badge)
-    gfx::textAA(g, badge, w - kPad, kTitleCy, kFont, kTitleZoom, kInkDim, gfx::Align::Right);
-  gfx::divider(s, w, kSepY, kInkDim, 0.35f);
+  gfx::header(g, s, title, badge, accent);
 
   if (count <= 0) {
     if (emptyText && *emptyText)
@@ -103,7 +96,7 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
   for (int i = first; i <= last; ++i) {
     const float cy = kListTop + (float(i) - scroll_) * kRowH + kRowH * 0.5f;
     const float top = cy - kRowH * 0.5f;
-    if (top < kSepY + 0.5f || top > s.h) continue;
+    if (top < kListTop - 0.5f || top > s.h) continue;
 
     const bool sel = (i == sel_);
     const ListRow r = fn(ctx, i);

@@ -158,6 +158,21 @@ void highlightRow(Surface s, float w, float y0, float y1, Rgb accent);
 // Горизонтальная разделительная линия.
 void divider(Surface s, float w, float y, Rgb col, float alpha = 0.3f);
 
+// Шрифты и размеры интерфейса — одни на все экраны, чтобы они не разъезжались.
+extern const lgfx::IFont* const kUiFont;
+extern const lgfx::IFont* const kUiBoldFont;
+constexpr float kUiZoom = 0.56f;       // строки списков
+constexpr float kUiTitleZoom = 0.5f;   // заголовок и статус-бар
+constexpr float kUiPad = 7.f;          // отступ от края экрана
+constexpr float kUiRowH = 21.f;        // высота строки списка
+constexpr float kHeaderH = 19.f;       // ниже шапки начинается содержимое
+
+// Шапка экрана: название слева цветом темы, справа пометка, под ними линия.
+void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent);
+
+// Подсказка по кнопкам внизу экрана.
+void hint(M5Canvas& g, Surface s, const char* text);
+
 enum class Align : uint8_t { Left, Center, Right };
 
 // Размер строки на экране при данном шрифте и масштабе.

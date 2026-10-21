@@ -28,7 +28,7 @@ constexpr float kLogTop = 36.f;
 constexpr int kRows = 11;          // строк лога помещается под шапкой
 
 constexpr char kPrompt[] = "$ ";
-constexpr char kCommand[] = "astra os";
+constexpr char kCommand[] = "Astra OS";
 constexpr int kCommandLen = sizeof(kCommand) - 1;
 
 // Тайминги, мс от начала.
@@ -49,7 +49,7 @@ struct LogLine {
 // Лог намеренно длиннее экрана: когда строки упираются в низ, он начинает
 // прокручиваться, и это читается как настоящая загрузка.
 const LogLine kLog[] = {
-    {"[ 0.000]", "astra os v0.1"},
+    {"[ 0.000]", "Astra OS v0.1"},
     {"[ 0.006]", "esp32-s3 @ 240 mhz"},
     {"[ 0.014]", "flash 8 mb, heap 312 kb"},
     {"[ 0.023]", "nvs: settings loaded"},

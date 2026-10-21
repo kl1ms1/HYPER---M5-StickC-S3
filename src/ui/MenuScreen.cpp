@@ -10,19 +10,16 @@ using gfx::kInkDim;
 using gfx::Rgb;
 
 // Разметка под экран 240x135 (ландшафт).
-constexpr float kTitleCy = 9.f;
-constexpr float kSepY = 18.f;
-constexpr float kListTop = 19.f;
-constexpr float kRowH = 21.f;       // высота строки
-constexpr float kRowPad = 7.f;      // отступ текста от края строки
+constexpr float kListTop = gfx::kHeaderH;
+constexpr float kRowH = gfx::kUiRowH;    // высота строки
+constexpr float kRowPad = gfx::kUiPad;   // отступ текста от края строки
 constexpr int kVisibleRows = 5;
 
 constexpr float kScrollEase = 0.3f;
 
-const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kBoldFont = &fonts::FreeSansBold12pt7b;
-constexpr float kZoom = 0.56f;
-constexpr float kTitleZoom = 0.5f;
+const lgfx::IFont* const kFont = gfx::kUiFont;
+const lgfx::IFont* const kBoldFont = gfx::kUiBoldFont;
+constexpr float kZoom = gfx::kUiZoom;
 
 }  // namespace
 
@@ -62,10 +59,9 @@ bool MenuScreen::render(M5Canvas& g) {
   const Rgb accent = settings.accent();
   const float w = float(s.w);
 
-  // Фон чёрный, сверху заголовок и тонкая линия — как на главном экране.
+  // Фон чёрный, сверху общая шапка — как на всех экранах.
   gfx::clearScreen(s);
-  gfx::textAA(g, "Settings", kRowPad, kTitleCy, kBoldFont, kTitleZoom, accent, gfx::Align::Left);
-  gfx::divider(s, w, kSepY, kInkDim, 0.35f);
+  gfx::header(g, s, "Settings", "", accent);
 
   const int first = std::max(0, int(floorf(scroll_)));
   const int last = std::min(kRows - 1, first + kVisibleRows - 1);
@@ -79,7 +75,6 @@ bool MenuScreen::render(M5Canvas& g) {
     const bool sel = (i == sel_);
     if (sel) gfx::highlightRow(s, w, top, top + kRowH - 2.f, accent);
     const Rgb textCol = sel ? gfx::kBlack : kInk;
-    const Rgb sideCol = sel ? gfx::kBlack : kInkDim;
 
     if (isBack(i)) {
       gfx::textAA(g, "Back", kRowPad, cy, kFont, kZoom, textCol, gfx::Align::Left,
