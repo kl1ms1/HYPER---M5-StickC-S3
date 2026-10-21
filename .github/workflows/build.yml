@@ -1,0 +1,78 @@
+# Сборка прошивки под M5StickC S3.
+#
+# На каждый пуш собирает firmware и кладёт его в артефакты запуска, а на тег
+# вида v1.2.3 ещё и создаёт релиз с файлами. Это заодно проверка: если код не
+# компилируется под ESP32, сборка упадёт здесь, а не на столе с устройством.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:   # можно запустить вручную со страницы Actions
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Кэш пакетов PlatformIO: без него каждый запуск заново тянет тулчейн.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/.cache
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build firmware
+        run: pio run -e stickc_s3
+
+      # Один файл, который пишется с адреса 0 — так его принимают M5Burner и
+      # веб-флешеры, и не нужно помнить смещения отдельных кусков.
+      - name: Merge into a single flashable image
+        run: |
+          set -eu
+          BUILD=.pio/build/stickc_s3
+          BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
+          pio pkg exec -p tool-esptoolpy -- esptool.py \
+            --chip esp32s3 merge_bin -o astra-os-full.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            0x0 "$BUILD/bootloader.bin" \
+            0x8000 "$BUILD/partitions.bin" \
+            0xe000 "$BOOT_APP0" \
+            0x10000 "$BUILD/firmware.bin"
+          cp "$BUILD/firmware.bin" astra-os-app.bin
+          ls -l astra-os-full.bin astra-os-app.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astra-os-firmware
+          path: |
+            astra-os-full.bin
+            astra-os-app.bin
+
+      - name: Publish release on a tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            astra-os-full.bin
+            astra-os-app.bin
+          body: |
+            Прошивка Astra OS для M5StickC S3.
+
+            * `astra-os-full.bin` — цельный образ, пишется с адреса `0x0`.
+              Подходит для M5Burner и веб-флешера, ничего собирать не нужно.
+            * `astra-os-app.bin` — только приложение, с адреса `0x10000`,
+              если прошиваешь по частям.
