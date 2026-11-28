@@ -1,5 +1,7 @@
 #include "MenuScreen.h"
 
+#include "../core/Sound.h"
+
 namespace hyper {
 
 void MenuScreen::onSelect() {
@@ -8,8 +10,16 @@ void MenuScreen::onSelect() {
     requestExit();
     return;
   }
-  settings.cycle(kMenuOrder[i]);
+  const Opt o = kMenuOrder[i];
+  settings.cycle(o);
   list_.markDirty();
+  // Звуковые настройки сразу дают послушать, что выбрали.
+  if (o == Opt::BootSound) sound::boot();
+  if (o == Opt::Clicks) sound::click();
+  if (o == Opt::Volume) {
+    sound::applyVolume();
+    sound::playBoot(BootSound::Beep);
+  }
 }
 
 bool MenuScreen::render(M5Canvas& g) {

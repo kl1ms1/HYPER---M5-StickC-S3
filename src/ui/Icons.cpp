@@ -91,6 +91,58 @@ void power(Surface s, float cx, float cy, float u, float w, Rgb c, float a) {
   gfx::line(s, cx, cy - 0.42f * u, cx, cy - 0.06f * u, w * 1.2f, c, a);
 }
 
+void apps(Surface s, float cx, float cy, float u, float w, Rgb c, float a) {
+  const float h = 0.15f * u, g = 0.06f * u;
+  for (int i = 0; i < 4; ++i) {
+    const float x = cx + (i % 2 ? g + h : -g - h), y = cy + (i / 2 ? g + h : -g - h);
+    if (i == 3) {
+      gfx::strokeRoundRect(s, x - h, y - h, x + h, y + h, 0.06f * u, w, c, a);
+    } else {
+      gfx::fillRoundRect(s, x - h, y - h, x + h, y + h, 0.06f * u, c, a);
+    }
+  }
+}
+
+void keyboard(Surface s, float cx, float cy, float u, float w, Rgb c, float a) {
+  gfx::strokeRoundRect(s, cx - 0.42f * u, cy - 0.24f * u, cx + 0.42f * u, cy + 0.24f * u,
+                       0.06f * u, w, c, a);
+  const float k = 0.07f * u;
+  for (int r = 0; r < 2; ++r)
+    for (int i = 0; i < 5; ++i) {
+      const float x = cx + (i - 2) * 0.15f * u, y = cy + (r ? 0.f : -0.12f * u);
+      gfx::fillRoundRect(s, x - k * 0.5f, y - k * 0.5f, x + k * 0.5f, y + k * 0.5f, 0.f, c, a);
+    }
+  gfx::fillRoundRect(s, cx - 0.22f * u, cy + 0.1f * u, cx + 0.22f * u, cy + 0.15f * u, 0.f, c, a);
+}
+
+void star(Surface s, float cx, float cy, float u, float, Rgb c, float a) {
+  // Четырёхлучевая звезда — знак Astra.
+  const float l = 0.44f * u, h = 0.12f * u;
+  gfx::fillTriangle(s, cx, cy - l, cx - h, cy, cx + h, cy, c, a);
+  gfx::fillTriangle(s, cx, cy + l, cx - h, cy, cx + h, cy, c, a);
+  gfx::fillTriangle(s, cx - l, cy, cx, cy - h, cx, cy + h, c, a);
+  gfx::fillTriangle(s, cx + l, cy, cx, cy - h, cx, cy + h, c, a);
+}
+
+void mic(Surface s, float cx, float cy, float u, float w, Rgb c, float a) {
+  gfx::fillRoundRect(s, cx - 0.12f * u, cy - 0.42f * u, cx + 0.12f * u, cy + 0.08f * u,
+                     0.12f * u, c, a);
+  gfx::arc(s, cx, cy - 0.04f * u, 0.22f * u, w, 0.f, kPi, c, a);
+  gfx::line(s, cx, cy + 0.18f * u, cx, cy + 0.36f * u, w, c, a);
+  gfx::line(s, cx - 0.16f * u, cy + 0.38f * u, cx + 0.16f * u, cy + 0.38f * u, w, c, a);
+}
+
+void cube(Surface s, float cx, float cy, float u, float w, Rgb c, float a) {
+  const float d = 0.14f * u, h = 0.24f * u;
+  const float fx = cx - d * 0.5f, fy = cy + d * 0.5f;  // передняя грань
+  gfx::strokeRoundRect(s, fx - h, fy - h, fx + h, fy + h, 0.f, w, c, a);
+  gfx::line(s, fx - h, fy - h, fx - h + d, fy - h - d, w, c, a);
+  gfx::line(s, fx + h, fy - h, fx + h + d, fy - h - d, w, c, a);
+  gfx::line(s, fx + h, fy + h, fx + h + d, fy + h - d, w, c, a);
+  gfx::line(s, fx - h + d, fy - h - d, fx + h + d, fy - h - d, w, c, a);
+  gfx::line(s, fx + h + d, fy - h - d, fx + h + d, fy + h - d, w, c, a);
+}
+
 }  // namespace
 
 void draw(gfx::Surface s, Icon icon, float cx, float cy, float size, gfx::Rgb col, float alpha) {
@@ -105,6 +157,11 @@ void draw(gfx::Surface s, Icon icon, float cx, float cy, float size, gfx::Rgb co
     case Icon::Settings:  gear(s, cx, cy, size, w, col, alpha); break;
     case Icon::Clock:     clock(s, cx, cy, size, w, col, alpha); break;
     case Icon::Power:     power(s, cx, cy, size, w, col, alpha); break;
+    case Icon::Apps:      apps(s, cx, cy, size, w, col, alpha); break;
+    case Icon::Keyboard:  keyboard(s, cx, cy, size, w, col, alpha); break;
+    case Icon::Star:      star(s, cx, cy, size, w, col, alpha); break;
+    case Icon::Mic:       mic(s, cx, cy, size, w, col, alpha); break;
+    case Icon::Cube:      cube(s, cx, cy, size, w, col, alpha); break;
     case Icon::None:      break;
   }
 }

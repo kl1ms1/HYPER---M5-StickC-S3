@@ -55,7 +55,7 @@ bool TorchApp::render(M5Canvas& g) {
   char buf[48];
   snprintf(buf, sizeof(buf), "%s  %d%%   OK tint  NEXT level  PWR back", kTintNames[tint_],
            (level_ + 1) * 25);
-  gfx::textAA(g, buf, s.w * 0.5f, s.h - 9.f, kFont, 0.44f, gfx::kBlack, gfx::Align::Center, 0.5f);
+  gfx::textAA(g, buf, s.w * 0.5f, s.h - 9.f, kFont, 0.44f, gfx::Rgb{0, 0, 0}, gfx::Align::Center, 0.5f);
   return true;
 }
 

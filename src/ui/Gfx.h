@@ -157,32 +157,63 @@ void fillTriangle(Surface s, float x0, float y0, float x1, float y1, float x2, f
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Единый стиль интерфейса: чёрный фон, один акцентный цвет из настроек,
-// остальное — белый и серый. Выбранная строка заливается акцентом, а текст на
-// ней становится чёрным, как подсветка в терминале.
+// Тема: фон, цвет текста, как выделяется строка, рамка, шрифт. Пресеты (Astra,
+// Bruce, Flipper…) — в core/Settings; здесь только то, чем рисуют экраны.
 // ---------------------------------------------------------------------------
 
-extern const Rgb kBlack;
-extern const Rgb kInk;     // обычный текст
-extern const Rgb kInkDim;  // второстепенный текст
+enum class SelStyle : uint8_t {
+  Outline,  // тонкий контур цветом темы, текст цветом темы
+  Fill,     // строка залита цветом темы, текст цветом фона
+};
 
-// Залить весь холст чёрным.
+struct Theme {
+  const char* name;
+  uint32_t bg, ink, dim;  // фон, текст, второстепенный текст (0xRRGGBB)
+  uint32_t accent;        // цвет темы, когда в настройках Color = Auto
+  SelStyle sel;
+  bool frame;             // рамка по краю экрана
+  bool pixelFont;         // пиксельный шрифт без сглаживания
+  bool centerTitle;       // название экрана по центру
+  bool rule;              // линия под шапкой
+  uint8_t launcher;       // вид главного экрана при Launcher = Auto
+  bool desktop;           // сначала рабочий стол с персонажем, OK — меню
+  uint8_t layout;         // раскладка меню: 0 — Astra, 1 — как во Flipper
+};
+
+// Пиксельный переход между экранами: новый кадр проявляется квадратиками
+// (Pixel) или полосой слева направо (Wipe).
+enum class Transition : uint8_t { None, Pixel, Wipe };
+
+// Включить тему; accent — итоговый цвет темы (с учётом настройки Color).
+void setTheme(const Theme& t, Rgb accent);
+const Theme& theme();
+
+extern Rgb kBg;      // фон
+extern Rgb kInk;     // обычный текст
+extern Rgb kInkDim;  // второстепенный текст
+
+// Цвет текста и значков на выбранной строке.
+Rgb selInk(Rgb accent);
+
+// Залить весь холст цветом фона.
 void clearScreen(Surface s);
 
 // Полоса подсветки строки: от y0 до y1 во всю ширину.
 void highlightRow(Surface s, float w, float y0, float y1, Rgb accent);
 
-// Выбранная строка в минималистичном стиле Bruce: тонкий контур цветом темы
-// и едва заметная заливка. Текст на ней рисуется цветом темы.
+// Выбранная строка — контуром или заливкой, как велит тема. Текст на ней
+// рисуется цветом selInk().
 void selectRow(Surface s, float x0, float y0, float x1, float y1, Rgb accent);
 
-// Тонкая рамка по краю экрана — как в меню Bruce.
+// Тонкая рамка по краю экрана — если тема её рисует.
 void frame(Surface s, Rgb accent);
 
 // Горизонтальная разделительная линия.
 void divider(Surface s, float w, float y, Rgb col, float alpha = 0.3f);
 
 // Шрифты и размеры интерфейса — одни на все экраны, чтобы они не разъезжались.
+// В пиксельной теме вместо них автоматически рисуется моноширинный 6x8,
+// увеличенный в целое число раз (см. textAA).
 extern const lgfx::IFont* const kUiFont;
 extern const lgfx::IFont* const kUiBoldFont;
 // Крупно, как в Bruce: на экране 4 строки, их легко читать с руки.

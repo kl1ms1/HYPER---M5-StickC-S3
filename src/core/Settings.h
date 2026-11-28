@@ -18,7 +18,8 @@ namespace hyper {
 // Новые пункты добавляются только в конец: в памяти устройства значения
 // лежат по порядку, и так старые сохранённые настройки не съезжают.
 enum class Opt : uint8_t {
-  Launcher, Color, Boot, Brightness, Sleep, Rotate, BootLogo, Keys, Count
+  Launcher, Color, Boot, Brightness, Sleep, Rotate, BootLogo, Keys,
+  Theme, BootSound, Clicks, Volume, Transition, Count
 };
 constexpr int kOptCount = int(Opt::Count);
 
@@ -34,7 +35,15 @@ const OptionDef& optionDef(Opt o);
 extern const Opt kMenuOrder[kOptCount];
 
 // Варианты заставки (настройка Boot logo).
-enum class BootStyle : uint8_t { Console, Logo, Matrix, Radar, Random, Count };
+enum class BootStyle : uint8_t { Console, Logo, Matrix, Radar, Glitch, Minimal, Random, Count };
+
+// Звук при включении и щелчки кнопок.
+enum class BootSound : uint8_t { Off, Chime, Retro, Beep, Custom, Count };
+enum class ClickSound : uint8_t { Off, Soft, Retro, Custom, Count };
+
+// Пресеты оформления: каждый задаёт фон, текст, выделение, рамку и шрифт.
+int themeCount();
+const gfx::Theme& themePreset(int i);
 
 class Settings {
  public:
@@ -45,7 +54,8 @@ class Settings {
   void cycle(Opt o);                       // следующий вариант по кругу
   const char* choiceName(Opt o) const;     // подпись текущего варианта
 
-  gfx::Rgb accent() const;                 // единственный цвет интерфейса
+  gfx::Rgb accent() const;                 // цвет темы: из пресета или из Color
+  void applyTheme() const;                 // включить пресет в ui/Gfx
   uint8_t  brightness() const;             // 0..255 для setBrightness
   uint32_t sleepAfterMs() const;           // 0 — не засыпать
   uint32_t dimAfterMs() const;
@@ -57,19 +67,24 @@ class Settings {
   // Скорость boot-анимации: 0 — не показывать вовсе.
   float bootSpeed() const;
   BootStyle bootStyle() const { return BootStyle(get(Opt::BootLogo)); }
+  BootSound bootSound() const { return BootSound(get(Opt::BootSound)); }
+  ClickSound clickSound() const { return ClickSound(get(Opt::Clicks)); }
+  uint8_t volume() const;                  // 0..255 для динамика
+  gfx::Transition transition() const;      // переход между экранами (Auto — по теме)
 
-  // Каким показывать главный экран.
+  // Каким показывать главный экран (Auto — как принято в пресете).
   enum class Style : uint8_t { Icons, List, Carousel };
-  Style launcherStyle() const { return Style(get(Opt::Launcher)); }
+  Style launcherStyle() const;
 
   // true — «OK» на боковой кнопке, а листает передняя (на случай другой
   // раскладки корпуса). По умолчанию OK — большая передняя кнопка.
   bool keysSwapped() const { return get(Opt::Keys) != 0; }
 
  private:
-  // крупные иконки, зелёный, заставка, яркость 75%, сон 1 мин, поворот как
-  // в platformio.ini, заставка-консоль, OK на передней кнопке
-  uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0, 0, 0};
+  // вид и цвет — как в пресете, заставка полная, яркость 75%, сон 1 мин,
+  // поворот как в platformio.ini, заставка-консоль, OK на передней кнопке,
+  // тема Astra, звук включения «Chime», без щелчков, громкость 50%
+  uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 1, 0};
 };
 
 extern Settings settings;

@@ -121,12 +121,13 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
     const ListRow r = fn(ctx, i);
     // Выбранная строка — заливка акцентом, текст на ней чёрный.
     if (sel) gfx::selectRow(s, rowLeft, top + 1.f, rowRight, top + kRowH - 2.f, accent);
-    const Rgb textCol = sel ? accent : kInk;
-    const Rgb sideCol = sel ? accent : (r.accentRight ? kInk : kInkDim);
+    const Rgb selCol = gfx::selInk(accent);
+    const Rgb textCol = sel ? selCol : kInk;
+    const Rgb sideCol = sel ? selCol : (r.accentRight ? kInk : kInkDim);
 
     float right = rowRight - kPad + 1.f;
     if (r.bars >= 0) {
-      drawBars(s, right, cy, r.bars, accent, kInkDim, 0.3f);
+      drawBars(s, right, cy, r.bars, sel ? selCol : accent, sel ? selCol : kInkDim, 0.3f);
       right -= kBarsW + 7.f;
     }
     if (r.right && *r.right) {
@@ -137,7 +138,7 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
 
     float left = kPad + 3.f;
     if (r.icon != Icon::None) {
-      icons::draw(s, r.icon, left + kIconSize * 0.5f, cy, kIconSize, sel ? accent : kInkDim);
+      icons::draw(s, r.icon, left + kIconSize * 0.5f, cy, kIconSize, sel ? selCol : kInkDim);
       left += kIconCol;
     }
 
@@ -151,11 +152,18 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
   if (scrollable) {
     const float x1 = w - 5.f, x0 = x1 - kScrollBarW + 1.f;
     const float y0 = kListTop + 2.f, y1 = s.h - 6.f;
-    gfx::fillRoundRect(s, x0 + 1.f, y0, x1 - 1.f, y1, 0.5f, kInkDim, 0.3f);
+    if (gfx::theme().pixelFont) {
+      // Как на Flipper: пунктирная дорожка, ползунок — сплошной брусок.
+      for (float y = y0; y <= y1; y += 3.f)
+        gfx::fillRoundRect(s, x0 + 1.f, y, x0 + 1.f, y, 0.f, kInk, 1.f);
+    } else {
+      gfx::fillRoundRect(s, x0 + 1.f, y0, x1 - 1.f, y1, 0.5f, kInkDim, 0.3f);
+    }
     const float len = (y1 - y0) * float(kVisibleRows) / float(count);
     const float maxTop = float(count - kVisibleRows);
     const float pos = y0 + (y1 - y0 - len) * gfx::clamp01(scroll_ / maxTop);
-    gfx::fillRoundRect(s, x0, pos, x1, pos + len, 1.5f, accent, 1.f);
+    gfx::fillRoundRect(s, x0, pos, x1, pos + len, gfx::theme().pixelFont ? 0.f : 1.5f, accent,
+                       1.f);
   }
 
   dirty_ = moving;

@@ -41,8 +41,14 @@ class HomeScreen {
   // Навигация под 3 кнопки.
   void next() { step(+1); }           // следующее приложение
   void prev() { step(-1); }           // предыдущее
-  void open() { if (inRange() && tiles_[sel_].onOpen) tiles_[sel_].onOpen(); }  // OK
+  // OK. На рабочем столе (тема Flipper) сначала открывает меню.
+  void open();
+  // Удержание OK: из меню — обратно на рабочий стол, если он есть в теме.
+  void back();
   void home() { sel_ = 0; dirty_ = true; }
+  // Сменился вид рабочего стола/меню — main показывает пиксельный переход.
+  bool takeTransition() { const bool t = transition_; transition_ = false; return t; }
+  void onActivity() { lastActivity_ = lgfx::millis(); }  // для «сна» персонажа
 
   int selected() const { return sel_; }
   int count()    const { return (int)tiles_.size(); }
@@ -64,6 +70,8 @@ class HomeScreen {
   bool advanceListScroll();
 
   void drawIcons(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
+  void drawDesktop(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
+  bool onDesktop() const;
   void drawCarousel(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
   void drawList(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
   void drawStatusBar(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
@@ -76,6 +84,10 @@ class HomeScreen {
   uint32_t    lastFrame_ = 0;     // для расчёта шага доводки
   int         batt_ = -1;
   std::string clock_;
+  bool        desktop_ = true;     // рабочий стол показан (если он есть в теме)
+  bool        transition_ = false;
+  uint32_t    lastActivity_ = 0;
+  uint32_t    lastAnim_ = 0;
   bool        dirty_ = true;
 };
 

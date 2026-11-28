@@ -14,10 +14,14 @@
 
 #include "apps/BleApps.h"
 #include "apps/InfoApps.h"
+#include "apps/MotionApps.h"
+#include "apps/RecorderApp.h"
 #include "apps/ScanApps.h"
 #include "apps/ToolApps.h"
+#include "apps/UploadApp.h"
 #include "core/Input.h"
 #include "core/Settings.h"
+#include "core/Sound.h"
 #include "power/PowerManager.h"
 #include "ui/AppScreen.h"
 #include "ui/BootAnimation.h"
@@ -48,12 +52,17 @@ static hyper::ClockApp        clockApp;
 static hyper::SysInfoApp      sysApp;
 static hyper::TorchApp        torchApp;
 static hyper::BootPreviewApp  bootPreview;
+static hyper::RecorderApp     recorder;
+static hyper::CubeApp         cube;
+static hyper::UploadApp       upload;
 
 static void rebootNow();
 static void powerOffNow();
 
 // Подменю категорий.
 static hyper::ToolMenu wifiMenu, bleMenu, irMenu, toolsMenu, systemMenu;
+// Подменю раскладки «как во Flipper».
+static hyper::ToolMenu fzAppsMenu, fzBadKbMenu, fzSettingsMenu;
 
 static const ToolEntry kWifiTools[] = {
     {"Scan networks", &wifiScan},
@@ -71,16 +80,41 @@ static const ToolEntry kIrTools[] = {
     {"Learn remote", nullptr, "soon"},
 };
 static const ToolEntry kToolsTools[] = {
+    {"Recorder", &recorder},
+    {"Gyro cube", &cube},
     {"Torch", &torchApp},
     {"Clock", &clockApp},
 };
 static const ToolEntry kSystemTools[] = {
     {"Device info", &sysApp},
     {"Boot preview", &bootPreview},
+    {"Sound upload", &upload},
     {"Settings", &menu},
     {"Reboot", nullptr, "", rebootNow},
     {"Power off", nullptr, "", powerOffNow},
 };
+
+// Раскладка «как во Flipper»: всё лежит не там, где в Astra. Утилиты собраны в
+// Apps, BLE-клавиатура — отдельным пунктом BLE Remote, оформление — в пункте Astra,
+// а Bluetooth спрятан в Settings, как на самом Flipper.
+static const ToolEntry kFzApps[] = {
+    {"Wi-Fi Scanner", &wifiScan},  {"Wi-Fi Channels", &wifiChannels},
+    {"BLE Scanner", &bleScan},     {"BLE Beacon", &bleBeacon},
+    {"Recorder", &recorder},       {"Gyro Cube", &cube},
+    {"Flashlight", &torchApp},     {"Clock", &clockApp},
+};
+static const ToolEntry kFzBadKb[] = {
+    {"Media Remote", &bleRemote},
+    {"Presenter", &blePresenter},
+};
+static const ToolEntry kFzSettings[] = {
+    {"Bluetooth", &bleMenu},        {"System Info", &sysApp},
+    {"Sound Upload", &upload},      {"Boot Preview", &bootPreview},
+    {"Reboot", nullptr, "", rebootNow}, {"Power Off", nullptr, "", powerOffNow},
+};
+
+// Следующий кадр показать пиксельным переходом (сменился экран).
+static bool pendingTransition = false;
 
 // Стопка открытых экранов: [0] — подменю, дальше — то, что открыто поверх.
 static constexpr int kMaxDepth = 5;
@@ -103,11 +137,13 @@ static void pushScreen(hyper::AppScreen* app) {
   app->clearExit();
   app->takeChild();  // на случай, если остался запрос с прошлого раза
   app->onEnter();
+  pendingTransition = true;
 }
 
 static void popScreen() {
   if (depth) --depth;
   redrawCurrent();  // экран снизу снова виден — перерисовать
+  pendingTransition = true;
 }
 
 template <size_t N>
@@ -121,9 +157,28 @@ static void buildMenus() {
   setupMenu(irMenu, "Infrared", kIrTools);
   setupMenu(toolsMenu, "Tools", kToolsTools);
   setupMenu(systemMenu, "System", kSystemTools);
+  setupMenu(fzAppsMenu, "Apps", kFzApps);
+  setupMenu(fzBadKbMenu, "BLE Remote", kFzBadKb);
+  setupMenu(fzSettingsMenu, "Settings", kFzSettings);
 }
 
+static int builtLayout = -1;
+
+// Главное меню зависит от темы: своя раскладка у Astra и у Flipper.
 static void buildLauncher() {
+  const int layout = gfx::theme().layout;
+  if (layout == builtLayout) return;
+  builtLayout = layout;
+  home.clear();
+  if (layout == 1) {
+    home.add({"Apps",     Icon::Apps,     []{ pushScreen(&fzAppsMenu); }});
+    home.add({"Infrared", Icon::Infrared, []{ pushScreen(&irMenu); }});
+    home.add({"BLE Remote", Icon::Keyboard, []{ pushScreen(&fzBadKbMenu); }});
+    home.add({"Recorder", Icon::Mic,      []{ pushScreen(&recorder); }});
+    home.add({"Astra",    Icon::Star,     []{ pushScreen(&menu); }});
+    home.add({"Settings", Icon::Settings, []{ pushScreen(&fzSettingsMenu); }});
+    return;
+  }
   // name, icon, onOpen
   home.add({"Wi-Fi",     Icon::Wifi,      []{ pushScreen(&wifiMenu); }});
   home.add({"Bluetooth", Icon::Bluetooth, []{ pushScreen(&bleMenu); }});
@@ -137,6 +192,8 @@ static void buildLauncher() {
 static void applySettings() {
   M5.Display.setRotation(settings.rotation());
   power.setBrightness(settings.brightness());
+  hyper::sound::applyVolume();
+  buildLauncher();  // тему могли сменить — у неё может быть своя раскладка
   power.setTimeouts(settings.dimAfterMs(), settings.sleepAfterMs());
 }
 
@@ -159,7 +216,7 @@ static void drawDialog(const char* title, const char* text, float progress) {
   const gfx::Rgb accent = settings.accent();
   const float cx = s.w * 0.5f, cy = s.h * 0.5f;
   const float x0 = cx - 92.f, x1 = cx + 92.f, y0 = cy - 34.f, y1 = cy + 34.f;
-  gfx::fillRoundRect(s, x0, y0, x1, y1, 6.f, gfx::kBlack, 1.f);
+  gfx::fillRoundRect(s, x0, y0, x1, y1, 6.f, gfx::kBg, 1.f);
   gfx::strokeRoundRect(s, x0, y0, x1, y1, 6.f, 2.f, accent, 1.f);
   hyper::icons::draw(s, Icon::Power, x0 + 22.f, cy - 10.f, 24.f, accent);
   gfx::textAA(canvas, title, x0 + 40.f, cy - 13.f, gfx::kUiBoldFont, 0.66f, gfx::kInk,
@@ -217,6 +274,39 @@ static bool handlePowerHold() {
   return false;
 }
 
+// Показать новый кадр не сразу целиком, а по кусочкам: на экране ещё старый
+// кадр, и холст выкладывается поверх через окно отсечения.
+static void showWithTransition(gfx::Transition tr) {
+  if (tr == gfx::Transition::None) {
+    canvas.pushSprite(0, 0);
+    return;
+  }
+  const int w = canvas.width(), h = canvas.height();
+  M5.Display.startWrite();
+  if (tr == gfx::Transition::Wipe) {
+    constexpr int kStrip = 16;
+    for (int x = 0; x < w; x += kStrip) {
+      M5.Display.setClipRect(x, 0, kStrip, h);
+      canvas.pushSprite(0, 0);
+      lgfx::delay(8);
+    }
+  } else {
+    // Квадраты 8x8 проявляются в псевдослучайном порядке за шесть шагов.
+    constexpr int kBlock = 8, kSteps = 6;
+    const int cols = (w + kBlock - 1) / kBlock, rows = (h + kBlock - 1) / kBlock;
+    for (int step = 0; step < kSteps; ++step) {
+      for (int i = 0; i < cols * rows; ++i) {
+        if (int((uint32_t(i) * 2654435761u >> 13) % kSteps) != step) continue;
+        M5.Display.setClipRect((i % cols) * kBlock, (i / cols) * kBlock, kBlock, kBlock);
+        canvas.pushSprite(0, 0);
+      }
+      lgfx::delay(18);
+    }
+  }
+  M5.Display.clearClipRect();
+  M5.Display.endWrite();
+}
+
 // ---------------------------------------------------------------------------
 
 void setup() {
@@ -227,6 +317,8 @@ void setup() {
   settings.begin();
   M5.Display.setRotation(settings.rotation());       // ландшафт (боком) 240x135
   M5.Display.setBrightness(settings.brightness());
+  hyper::sound::begin();
+  hyper::sound::boot();   // звук включения играет вместе с заставкой
 
   // До создания canvas лаунчера: анимации на время нужна своя память (~65 КБ).
   hyper::BootAnimation::play(M5.Display, settings.bootSpeed(), settings.bootStyle());
@@ -238,6 +330,7 @@ void setup() {
   buildMenus();
   buildLauncher();
   refreshStatus();
+  home.onActivity();
 }
 
 void loop() {
@@ -262,12 +355,18 @@ void loop() {
   const bool select = input::clicked(Key::Select);
   const bool back = input::longPressed(Key::Select);
   if (next || prev || select || back || input::isDown(Key::Prev)) power.notifyActivity();
+  if (next || prev || select || back) {
+    hyper::sound::click();
+    home.onActivity();
+  }
 
   hyper::AppScreen* cur = currentScreen();
   if (!cur) {
     if (next) home.next();
     if (prev) home.prev();
-    if (select) home.open();   // плитка открывает подменю
+    if (select) home.open();   // плитка открывает подменю (или меню с рабочего стола)
+    if (back) home.back();     // из меню — на рабочий стол, если он есть в теме
+    if (home.takeTransition()) pendingTransition = true;
   } else {
     if (next) cur->onNext();
     if (prev) cur->onPrev();
@@ -287,6 +386,7 @@ void loop() {
   }
 
   power.update();
+  hyper::sound::tick();
 
   static uint32_t lastStatus = 0;
   if (lgfx::millis() - lastStatus > 5000) { refreshStatus(); lastStatus = lgfx::millis(); }
@@ -303,6 +403,13 @@ void loop() {
     draw->clearExit();
     popScreen();
   }
-  if (drawn) canvas.pushSprite(0, 0);
+  if (drawn) {
+    if (pendingTransition) {
+      pendingTransition = false;
+      showWithTransition(settings.transition());
+    } else {
+      canvas.pushSprite(0, 0);
+    }
+  }
   lgfx::delay(16);  // ~60 fps cap; экономит ток
 }

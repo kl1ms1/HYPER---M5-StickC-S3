@@ -20,6 +20,11 @@ enum class Icon : uint8_t {
   Settings,
   Clock,
   Power,
+  Apps,      // сетка 2x2 — «приложения»
+  Keyboard,  // BLE-клавиатура (Bad KB)
+  Star,      // кастомизация Astra
+  Mic,       // диктофон
+  Cube,      // куб от гироскопа
 };
 
 namespace icons {

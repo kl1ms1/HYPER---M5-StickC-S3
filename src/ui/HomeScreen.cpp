@@ -111,6 +111,7 @@ void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s, Rgb accent) {
   if (!clock_.empty())
     gfx::textAA(g, clock_.c_str(), kTagX, cy, kFont, kStatusZoom, kInkDim, gfx::Align::Left);
   if (batt_ >= 0) drawBattery(s, s.w - kTagX, cy, accent);
+  if (gfx::theme().rule) gfx::divider(s, float(s.w), kStatusH, kInk, 0.9f);
 }
 
 // Список: выбранная строка заливается акцентом, а текст и значок на ней
@@ -131,10 +132,11 @@ void HomeScreen::drawList(M5Canvas& g, gfx::Surface s, Rgb accent) {
     const bool sel = (i == sel_);
     if (sel) gfx::selectRow(s, 4.f, top + 1.f, w - 5.f, top + kRowH - 2.f, accent);
 
-    icons::draw(s, t.icon, kTagX + 12.f, cy, 19.f, sel ? accent : kInkDim);
+    const Rgb selCol = gfx::selInk(accent);
+    icons::draw(s, t.icon, kTagX + 12.f, cy, 19.f, sel ? selCol : kInkDim);
     const float nameX = kTagX + kIconColW + 2.f;
     const float lz = gfx::fitZoom(t.name.c_str(), kFont, w - nameX - 40.f, 24.f, kRowZoom);
-    gfx::textAA(g, t.name.c_str(), nameX, cy, kFont, lz, sel ? accent : kInk,
+    gfx::textAA(g, t.name.c_str(), nameX, cy, kFont, lz, sel ? selCol : kInk,
                 gfx::Align::Left, sel ? 1.f : 0.8f);
   }
 }
@@ -146,7 +148,8 @@ void HomeScreen::drawIcons(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const float w = float(s.w), cx = w * 0.5f;
 
   // Тонкая рамка и тонкие шевроны по бокам — больше ничего.
-  gfx::strokeRoundRect(s, 2.f, kStatusH + 1.f, w - 3.f, s.h - 3.f, 8.f, 1.f, accent, 0.75f);
+  if (gfx::theme().frame)
+    gfx::strokeRoundRect(s, 2.f, kStatusH + 1.f, w - 3.f, s.h - 3.f, 8.f, 1.f, accent, 0.75f);
   const float ay = kBigIconCy;
   gfx::line(s, 17.f, ay - 7.f, 11.f, ay, 1.6f, kInkDim, 0.9f);
   gfx::line(s, 11.f, ay, 17.f, ay + 7.f, 1.6f, kInkDim, 0.9f);
@@ -182,10 +185,13 @@ void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s, Rgb accent) {
     if (half < 3.f || a <= 0.03f) return;
     const bool focused = a > 0.85f;
     const float y0 = kTileCy - half, y1 = kTileCy + half;
-    gfx::strokeRoundRect(s, x - half, y0, x + half, y1, 6.f, focused ? 1.4f : 1.f, accent,
-                         focused ? 1.f : 0.4f * a);
-    icons::draw(s, tiles_[i].icon, x, kTileCy, half * 1.3f, focused ? accent : kInkDim,
-                focused ? 1.f : a);
+    if (focused) {
+      gfx::selectRow(s, x - half, y0, x + half, y1, accent);
+    } else {
+      gfx::strokeRoundRect(s, x - half, y0, x + half, y1, 6.f, 1.f, accent, 0.4f * a);
+    }
+    icons::draw(s, tiles_[i].icon, x, kTileCy, half * 1.3f,
+                focused ? gfx::selInk(accent) : kInkDim, focused ? 1.f : a);
   };
 
   for (int off = span; off >= 1; --off)
@@ -204,7 +210,130 @@ void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s, Rgb accent) {
 
 }
 
+// ---------------------------------------------------------------------------
+// Рабочий стол в духе Flipper: статус-бар, пиксельный кот и подпись. Кот свой,
+// нарисован здесь же по клеточкам: моргает, машет хвостом, а если долго не
+// трогать стик — засыпает.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// '#' — закрашено, 'e' — глаз (закрывается при моргании и во сне).
+const char* const kCat[] = {
+    "..#......#..",
+    ".#.#....#.#.",
+    ".#..####..#.",
+    "#..........#",
+    "#..e....e..#",
+    "#....##....#",
+    ".#........#.",
+    "..########..",
+    "..#......#..",
+    ".#........#.",
+    ".#........#.",
+    ".#..#..#..#.",
+    "..##.##.##..",
+};
+constexpr int kCatRows = sizeof(kCat) / sizeof(*kCat);
+// Хвост: три положения, рисуются справа от кота (x, y в клетках).
+const int8_t kTail[3][6][2] = {
+    {{12, 11}, {13, 10}, {14, 9}, {15, 8}, {15, 7}, {14, 6}},
+    {{12, 11}, {13, 11}, {14, 10}, {15, 9}, {16, 8}, {16, 7}},
+    {{12, 11}, {13, 11}, {14, 11}, {15, 10}, {16, 10}, {17, 9}},
+};
+constexpr float kCell = 4.f;   // сторона клетки на экране
+constexpr float kCatX = 34.f, kCatY = 52.f;
+
+void cell(gfx::Surface s, float x, float y, int cx, int cy, Rgb c) {
+  gfx::fillRoundRect(s, x + cx * kCell, y + cy * kCell, x + cx * kCell + kCell - 1.f,
+                     y + cy * kCell + kCell - 1.f, 0.f, c, 1.f);
+}
+
+const char* const kQuips[] = {"hi!", "Astra OS", "OK = menu", "meow", "scan?"};
+
+}  // namespace
+
+bool HomeScreen::onDesktop() const { return gfx::theme().desktop && desktop_; }
+
+void HomeScreen::open() {
+  if (onDesktop()) {
+    desktop_ = false;
+    transition_ = true;
+    dirty_ = true;
+    return;
+  }
+  if (inRange() && tiles_[sel_].onOpen) tiles_[sel_].onOpen();
+}
+
+void HomeScreen::back() {
+  if (gfx::theme().desktop && !desktop_) {
+    desktop_ = true;
+    transition_ = true;
+    dirty_ = true;
+  }
+}
+
+void HomeScreen::drawDesktop(M5Canvas& g, gfx::Surface s, Rgb accent) {
+  const uint32_t now = lgfx::millis();
+  const bool asleep = now - lastActivity_ > 20000;
+  const float w = float(s.w);
+
+  // Земля — пунктир, звёзды мигают по очереди.
+  for (float x = 4.f; x < w - 4.f; x += 6.f)
+    gfx::fillRoundRect(s, x, kCatY + kCatRows * kCell + 2.f, x + 2.f,
+                       kCatY + kCatRows * kCell + 3.f, 0.f, gfx::kInk, 1.f);
+  const float stars[4][2] = {{150.f, 34.f}, {196.f, 46.f}, {176.f, 28.f}, {214.f, 32.f}};
+  for (int i = 0; i < 4; ++i) {
+    if ((now / 500 + i) % 4 == 0) continue;
+    const float x = stars[i][0], y = stars[i][1];
+    gfx::fillRoundRect(s, x - 1.f, y, x + 1.f, y, 0.f, gfx::kInk, 1.f);
+    gfx::fillRoundRect(s, x, y - 1.f, x, y + 1.f, 0.f, gfx::kInk, 1.f);
+  }
+
+  // Кот.
+  const bool blink = asleep || (now % 3200) < 160;
+  for (int r = 0; r < kCatRows; ++r)
+    for (int c = 0; kCat[r][c]; ++c) {
+      const char ch = kCat[r][c];
+      if (ch == '#') cell(s, kCatX, kCatY, c, r, gfx::kInk);
+      if (ch == 'e') cell(s, kCatX, kCatY, c, r + (blink ? 1 : 0), gfx::kInk);
+    }
+  const int tail = asleep ? 0 : int((now / 350) % 4 == 3 ? 1 : (now / 350) % 4 % 3);
+  for (const auto& p : kTail[tail]) cell(s, kCatX, kCatY, p[0], p[1], gfx::kInk);
+
+  // Пузырь с репликой или «z Z» во сне.
+  const float bx = 104.f, by = 46.f;
+  if (asleep) {
+    const int phase = int((now / 400) % 3);
+    gfx::textAA(g, "z", bx, by + 8.f - phase * 3.f, &fonts::Font0, 2.f, gfx::kInk, gfx::Align::Left);
+    gfx::textAA(g, "Z", bx + 14.f, by - 4.f - phase * 3.f, &fonts::Font0, 3.f, gfx::kInk,
+                gfx::Align::Left);
+  } else {
+    const char* q = kQuips[(now / 4000) % (sizeof(kQuips) / sizeof(*kQuips))];
+    const float tw = gfx::textWidth(q, &fonts::Font0, 2.f);
+    gfx::strokeRoundRect(s, bx, by - 12.f, bx + tw + 14.f, by + 12.f, 0.f, 2.f, gfx::kInk, 1.f);
+    gfx::fillTriangle(s, bx, by + 3.f, bx, by + 11.f, bx - 8.f, by + 11.f, gfx::kInk, 1.f);
+    gfx::textAA(g, q, bx + 8.f, by + 1.f, &fonts::Font0, 2.f, gfx::kInk, gfx::Align::Left);
+  }
+  (void)accent;
+}
+
 bool HomeScreen::render(M5Canvas& g) {
+  if (onDesktop()) {
+    // Рабочий стол живёт своей анимацией: 8 кадров в секунду хватает.
+    const uint32_t now = lgfx::millis();
+    if (!dirty_ && now - lastAnim_ < 125) return false;
+    lastAnim_ = now;
+    dirty_ = false;
+    gfx::Surface s = gfx::surfaceOf(g);
+    if (!s) return false;
+    const Rgb accent = settings.accent();
+    gfx::clearScreen(s);
+    drawStatusBar(g, s, accent);
+    drawDesktop(g, s, accent);
+    return true;
+  }
+
   const Settings::Style style = settings.launcherStyle();
   const bool listMode = style == Settings::Style::List;
   // Доводим обе прокрутки: при смене стиля второй вид уже на месте.

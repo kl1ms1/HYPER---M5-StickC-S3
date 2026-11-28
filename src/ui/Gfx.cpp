@@ -11,8 +11,11 @@ inline float sdRoundRect(float px, float py, float hx, float hy, float r) {
   return sqrtf(ax * ax + ay * ay) + fminf(fmaxf(qx, qy), 0.f) - r;
 }
 
+// Пиксельная тема: фигуры без сглаживания, как на монохромном экране.
+bool gPixel = false;
+
 // Покрытие пикселя: 1 внутри, 0 снаружи, по краю — плавный переход в 1 px.
-inline float coverage(float sd) { return clamp01(0.5f - sd); }
+inline float coverage(float sd) { return gPixel ? (sd < 0.f ? 1.f : 0.f) : clamp01(0.5f - sd); }
 
 constexpr int kTextPad = 3;    // поля вокруг глифов во временном спрайте
 constexpr float kDirectZoom = 0.95f;  // ближе к 1 — рисуем шрифтом как есть
@@ -79,14 +82,34 @@ void strokeRoundRect(Surface s, float x0, float y0, float x1, float y1, float ra
   }
 }
 
-const Rgb kBlack = {0, 0, 0};
-const Rgb kInk = rgb(0xE6ECF2);
-const Rgb kInkDim = rgb(0x707880);
+Rgb kBg = {0, 0, 0};
+Rgb kInk = rgb(0xE6ECF2);
+Rgb kInkDim = rgb(0x707880);
+
+namespace {
+Theme current = {"Astra", 0x000000, 0xE6ECF2, 0x707880, 0x33FF77, SelStyle::Outline,
+                 true, false, false, false, 0, false, 0};
+}  // namespace
+
+void setTheme(const Theme& t, Rgb accent) {
+  current = t;
+  gPixel = t.pixelFont;
+  kBg = rgb(t.bg);
+  kInk = rgb(t.ink);
+  kInkDim = rgb(t.dim);
+  (void)accent;
+}
+
+const Theme& theme() { return current; }
+
+Rgb selInk(Rgb accent) { return current.sel == SelStyle::Fill ? kBg : accent; }
 
 void clearScreen(Surface s) {
   if (!s) return;
   const int n = s.w * s.h;
-  for (int i = 0; i < n; ++i) s.px[i] = 0;
+  uint16_t c;
+  storePx(&c, pack565(kBg));
+  for (int i = 0; i < n; ++i) s.px[i] = c;
 }
 
 void highlightRow(Surface s, float w, float y0, float y1, Rgb accent) {
@@ -94,12 +117,16 @@ void highlightRow(Surface s, float w, float y0, float y1, Rgb accent) {
 }
 
 void selectRow(Surface s, float x0, float y0, float x1, float y1, Rgb accent) {
+  if (current.sel == SelStyle::Fill) {
+    fillRoundRect(s, x0, y0, x1, y1, current.pixelFont ? 3.f : 4.f, accent, 1.f);
+    return;
+  }
   fillRoundRect(s, x0, y0, x1, y1, 4.f, accent, 0.12f);
   strokeRoundRect(s, x0, y0, x1, y1, 4.f, 1.2f, accent, 1.f);
 }
 
 void frame(Surface s, Rgb accent) {
-  if (!s) return;
+  if (!s || !current.frame) return;
   strokeRoundRect(s, 0.f, 0.f, s.w - 1.f, s.h - 1.f, 7.f, 1.f, accent, 0.75f);
 }
 
@@ -115,14 +142,19 @@ void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb ac
   const float w = float(s.w);
   const float cy = kHeaderH * 0.5f + 1.f;
   frame(s, accent);
-  textAA(g, title, kUiPad + 3.f, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
-  if (badge && *badge)
-    textAA(g, badge, w - kUiPad - 3.f, cy, kUiFont, 0.48f, kInkDim, Align::Right);
+  const bool hasBadge = badge && *badge;
+  if (current.centerTitle && !hasBadge) {
+    textAA(g, title, w * 0.5f, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Center);
+  } else {
+    textAA(g, title, kUiPad + 3.f, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
+  }
+  if (hasBadge) textAA(g, badge, w - kUiPad - 3.f, cy, kUiFont, 0.48f, kInkDim, Align::Right);
+  if (current.rule) divider(s, w, kHeaderH - 1.f, kInk, 0.9f);
 }
 
 void hint(M5Canvas& g, Surface s, const char* text) {
   if (!s || !text || !*text) return;
-  textAA(g, text, s.w * 0.5f, s.h - 8.f, kUiFont, 0.46f, mix(kBlack, kInkDim, 0.95f),
+  textAA(g, text, s.w * 0.5f, s.h - 8.f, kUiFont, 0.46f, mix(kBg, kInkDim, 0.95f),
          Align::Center);
 }
 
@@ -260,24 +292,60 @@ M5Canvas& metrics(const lgfx::IFont* font) {
   probe.setFont(font);
   return probe;
 }
+
+// Какой шрифт и масштаб рисовать на самом деле. Моноширинный 6x8 всегда
+// рисуется в целое число раз, без сглаживания — так он остаётся пиксельным.
+// В пиксельной теме им же заменяются все остальные шрифты: размер подбирается
+// по высоте исходного шрифта.
+struct Resolved {
+  const lgfx::IFont* font;
+  float zoom;
+  bool pixel;
+};
+const lgfx::IFont* const kPixelFont = &fonts::Font0;
+Resolved resolve(const lgfx::IFont* font, float zoom) {
+  if (font == kPixelFont) return {font, fmaxf(1.f, floorf(zoom + 0.01f)), true};
+  if (!current.pixelFont) return {font, zoom, false};
+  const float h = float(metrics(font).fontHeight());
+  return {kPixelFont, fmaxf(1.f, floorf(zoom * h / 8.f + 0.45f)), true};
+}
 }  // namespace
 
 float textWidth(const char* text, const lgfx::IFont* font, float zoom) {
   if (!text || !*text) return 0.f;
-  return metrics(font).textWidth(text) * zoom;
+  const Resolved r = resolve(font, zoom);
+  return metrics(r.font).textWidth(text) * r.zoom;
 }
 
-float textHeight(const lgfx::IFont* font, float zoom) { return metrics(font).fontHeight() * zoom; }
+float textHeight(const lgfx::IFont* font, float zoom) {
+  const Resolved r = resolve(font, zoom);
+  return metrics(r.font).fontHeight() * r.zoom;
+}
 
 float fitZoom(const char* text, const lgfx::IFont* font, float maxW, float maxH, float maxZoom) {
-  const float w = textWidth(text, font, 1.f), h = textHeight(font, 1.f);
+  const float w = textWidth(text, font, maxZoom), h = textHeight(font, maxZoom);
   if (w <= 0.f || h <= 0.f) return maxZoom;
-  return fminf(maxZoom, fminf(maxW / w, maxH / h));
+  return maxZoom * fminf(1.f, fminf(maxW / w, maxH / h));
 }
 
 void textAA(M5Canvas& dst, const char* text, float x, float y, const lgfx::IFont* font, float zoom,
             Rgb col, Align align, float alpha) {
   if (!text || !*text || zoom <= 0.01f || alpha <= 0.01f) return;
+
+  const Resolved r = resolve(font, zoom);
+  if (r.pixel) {
+    // Пиксельный шрифт — как есть, без сглаживания; прозрачность заменяем
+    // смешиванием с цветом фона.
+    dst.setFont(r.font);
+    dst.setTextSize(r.zoom);
+    dst.setTextColor(pack565(alpha >= 0.99f ? col : mix(kBg, col, alpha)));
+    dst.setTextDatum(align == Align::Left    ? middle_left
+                     : align == Align::Right ? middle_right
+                                             : middle_center);
+    dst.drawString(text, int(lroundf(x)), int(lroundf(y)));
+    dst.setTextSize(1);
+    return;
+  }
 
   // Шрифт в натуральную величину и без прозрачности рисуем как есть — это и
   // быстрее, и резче любого пересчёта.

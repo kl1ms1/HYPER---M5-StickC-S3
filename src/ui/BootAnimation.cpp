@@ -230,7 +230,7 @@ void matrixFrame(Frame& f, uint32_t t) {
       const uint32_t h = (d.seed ^ (uint32_t(row) * 2654435761u)) + (t / 140) * (k == 0 ? 7 : 1);
       ch[0] = kGlyphs[(h >> 7) % (sizeof(kGlyphs) - 1)];
       const float fade = 1.f - float(k) / float(d.len + 1);
-      const Rgb col = k == 0 ? f.bright : gfx::mix(gfx::kBlack, f.accent, fade * fade * 0.9f);
+      const Rgb col = k == 0 ? f.bright : gfx::mix(gfx::kBg, f.accent, fade * fade * 0.9f);
       f.g.setTextColor(gfx::pack565(col));
       f.g.drawString(ch, c * 6, row * 9);
     }
@@ -241,7 +241,7 @@ void matrixFrame(Frame& f, uint32_t t) {
     const float cx = f.s.w * 0.5f, cy = f.s.h * 0.5f;
     const float open = gfx::easeOutCubic(gfx::progress(t, 900, 250));
     const float hw = 62.f * open, hh = 19.f * open;
-    gfx::fillRoundRect(f.s, cx - hw, cy - hh, cx + hw, cy + hh, 3.f, gfx::kBlack, 1.f);
+    gfx::fillRoundRect(f.s, cx - hw, cy - hh, cx + hw, cy + hh, 3.f, gfx::kBg, 1.f);
     gfx::strokeRoundRect(f.s, cx - hw, cy - hh, cx + hw, cy + hh, 3.f, 1.f, f.accent, open);
     if (t >= 1150) {
       const int n = std::min(kTitleLen, int((t - 1150) / 80) + 1);
@@ -333,6 +333,72 @@ void radarFrame(Frame& f, uint32_t t) {
   }
 }
 
+// ===========================================================================
+// Glitch — название рвётся помехами, сдвигами строк и цветными двойниками,
+// потом собирается в чистое
+// ===========================================================================
+
+constexpr uint32_t kGlitchDur = 2500;
+
+// Сдвинуть строки [y0, y1) по горизонтали на dx (с заворотом).
+void shiftRows(gfx::Surface s, int y0, int y1, int dx) {
+  uint16_t tmp[320];
+  if (s.w > 320) return;
+  y0 = std::max(0, y0);
+  y1 = std::min(s.h, y1);
+  for (int y = y0; y < y1; ++y) {
+    uint16_t* row = s.row(y);
+    for (int x = 0; x < s.w; ++x) tmp[((x + dx) % s.w + s.w) % s.w] = row[x];
+    memcpy(row, tmp, s.w * sizeof(uint16_t));
+  }
+}
+
+void glitchFrame(Frame& f, uint32_t t) {
+  const float cx = f.s.w * 0.5f, cy = f.s.h * 0.5f;
+  // Сила помех падает к 1.7 с, потом остаются редкие вспышки.
+  const float calm = gfx::progress(t, 300, 1400);
+  float power = 1.f - calm;
+  if (t > 1900 && t % 600 < 60) power = 0.35f;
+  rngState = 0x9E3779B9u ^ (t / 70);  // одинаковые помехи в пределах кадра-«такта»
+
+  const gfx::Rgb red = gfx::rgb(0xFF2050), cyan = gfx::rgb(0x20E0FF);
+  const float off = 5.f * power;
+  if (off > 0.5f) {
+    gfx::textAA(f.g, kTitle, cx - off, cy, kTitleFont, 0.9f, red, gfx::Align::Center, 0.8f);
+    gfx::textAA(f.g, kTitle, cx + off, cy, kTitleFont, 0.9f, cyan, gfx::Align::Center, 0.8f);
+  }
+  gfx::textAA(f.g, kTitle, cx, cy, kTitleFont, 0.9f, f.bright, gfx::Align::Center,
+              0.4f + 0.6f * calm);
+
+  // Порванные полосы и шумные линии.
+  const int tears = int(6 * power);
+  for (int i = 0; i < tears; ++i) {
+    const int y = int(rnd() % f.s.h), hgt = 2 + int(rnd() % 8);
+    shiftRows(f.s, y, y + hgt, int(rnd() % 40) - 20);
+  }
+  const int noise = int(10 * power);
+  for (int i = 0; i < noise; ++i) {
+    const float y = float(rnd() % f.s.h), x = float(rnd() % f.s.w), len = float(10 + rnd() % 60);
+    gfx::fillRoundRect(f.s, x, y, x + len, y, 0.f, f.accent, 0.6f);
+  }
+  if (t > 1600) mono(f.g, "> signal locked", cx, cy + 26.f, f.dim, gfx::Align::Center);
+}
+
+// ===========================================================================
+// Minimal — название проявляется, под ним вытягивается тонкая линия
+// ===========================================================================
+
+constexpr uint32_t kMinimalDur = 1900;
+
+void minimalFrame(Frame& f, uint32_t t) {
+  const float cx = f.s.w * 0.5f, cy = f.s.h * 0.5f - 4.f;
+  const float a = gfx::easeOutCubic(gfx::progress(t, 100, 700));
+  gfx::textAA(f.g, kTitle, cx, cy - 4.f * (1.f - a), kTitleFont, kTitleZoom, gfx::kInk,
+              gfx::Align::Center, a);
+  const float l = 40.f * gfx::easeInOutCubic(gfx::progress(t, 500, 700));
+  if (l > 0.5f) gfx::fillRoundRect(f.s, cx - l, cy + 13.f, cx + l, cy + 13.f, 0.f, f.accent, 1.f);
+}
+
 }  // namespace
 
 void BootAnimation::play(M5GFX& display, float speed, BootStyle style) {
@@ -353,14 +419,16 @@ void BootAnimation::play(M5GFX& display, float speed, BootStyle style) {
   if (!surf) return;
 
   const Rgb accent = settings.accent();
-  Frame f{canvas, surf, accent, gfx::mix(gfx::kBlack, accent, 0.45f),
-          gfx::mix(accent, {255, 255, 255}, 0.4f)};
+  Frame f{canvas, surf, accent, gfx::mix(gfx::kBg, accent, 0.45f),
+          gfx::mix(accent, gfx::kInk, 0.4f)};
 
   uint32_t dur = kConsoleDur;
   switch (style) {
     case BootStyle::Logo:   dur = kLogoDur; break;
     case BootStyle::Matrix: dur = kMatrixDur; matrixInit(); break;
     case BootStyle::Radar:  dur = kRadarDur; break;
+    case BootStyle::Glitch: dur = kGlitchDur; break;
+    case BootStyle::Minimal: dur = kMinimalDur; break;
     default: break;
   }
 
@@ -379,17 +447,20 @@ void BootAnimation::play(M5GFX& display, float speed, BootStyle style) {
       case BootStyle::Logo:   logoFrame(f, t); break;
       case BootStyle::Matrix: matrixFrame(f, t); break;
       case BootStyle::Radar:  radarFrame(f, t); break;
+      case BootStyle::Glitch: glitchFrame(f, t); break;
+      case BootStyle::Minimal: minimalFrame(f, t); break;
       default:                consoleFrame(f, t); break;
     }
     if (style != BootStyle::Console && t + kFadeDur > dur)
-      gfx::darken(surf, 1.f - gfx::progress(t, dur - kFadeDur, kFadeDur));
+      gfx::fillRoundRect(surf, 0.f, 0.f, surf.w - 1.f, surf.h - 1.f, 0.f, gfx::kBg,
+                         gfx::progress(t, dur - kFadeDur, kFadeDur));  // растворить в фон
 
     canvas.pushSprite(0, 0);
     lgfx::delay(1);  // отдать время системным задачам
   }
 
   canvas.deleteSprite();
-  display.fillScreen(TFT_BLACK);
+  display.fillScreen(gfx::pack565(gfx::kBg));
   input::flush();  // нажатие-пропуск не должно стать кликом в меню
 }
 
