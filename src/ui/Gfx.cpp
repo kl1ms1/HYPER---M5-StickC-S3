@@ -275,6 +275,46 @@ void fillTriangle(Surface s, float x0, float y0, float x1, float y1, float x2, f
   }
 }
 
+void fillQuad(Surface s, const float xs[4], const float ys[4], Rgb col, float alpha) {
+  if (!s || alpha <= 0.01f) return;
+  // Направление обхода: нормали рёбер должны смотреть наружу.
+  float area = 0.f;
+  for (int i = 0; i < 4; ++i) {
+    const int j = (i + 1) % 4;
+    area += xs[i] * ys[j] - xs[j] * ys[i];
+  }
+  const float sgn = area >= 0.f ? 1.f : -1.f;
+  float nx[4], ny[4], nc[4];
+  for (int i = 0; i < 4; ++i) {
+    const int j = (i + 1) % 4;
+    const float ex = xs[j] - xs[i], ey = ys[j] - ys[i];
+    const float len = sqrtf(ex * ex + ey * ey);
+    if (len < 1e-4f) {
+      nx[i] = ny[i] = 0.f;
+      nc[i] = -1e9f;  // вырожденное ребро ничего не отсекает
+      continue;
+    }
+    nx[i] = sgn * ey / len;
+    ny[i] = -sgn * ex / len;
+    nc[i] = -(nx[i] * xs[i] + ny[i] * ys[i]);
+  }
+  const Box b = clip(s, {int(floorf(std::min({xs[0], xs[1], xs[2], xs[3]}) - 1.f)),
+                         int(floorf(std::min({ys[0], ys[1], ys[2], ys[3]}) - 1.f)),
+                         int(ceilf(std::max({xs[0], xs[1], xs[2], xs[3]}) + 1.f)),
+                         int(ceilf(std::max({ys[0], ys[1], ys[2], ys[3]}) + 1.f))});
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float py = y + 0.5f;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float px = x + 0.5f;
+      float d = -1e9f;
+      for (int i = 0; i < 4; ++i) d = fmaxf(d, nx[i] * px + ny[i] * py + nc[i]);
+      const float c = coverage(d);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
+}
+
 void darken(Surface s, float k) {
   if (!s) return;
   const int n = s.w * s.h;

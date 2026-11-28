@@ -148,6 +148,10 @@ void line(Surface s, float x0, float y0, float x1, float y1, float width, Rgb co
 void arc(Surface s, float cx, float cy, float r, float width, float a0, float a1, Rgb col,
          float alpha = 1.f);
 
+// Залитый выпуклый четырёхугольник (вершины по кругу) — без шва по диагонали,
+// который остаётся, если собирать его из двух треугольников.
+void fillQuad(Surface s, const float xs[4], const float ys[4], Rgb col, float alpha = 1.f);
+
 // Залитый треугольник; порядок вершин любой.
 void fillTriangle(Surface s, float x0, float y0, float x1, float y1, float x2, float y2, Rgb col,
                   float alpha = 1.f);
