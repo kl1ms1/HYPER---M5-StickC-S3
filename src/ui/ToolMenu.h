@@ -16,6 +16,7 @@ struct ToolEntry {
   const char* name;
   AppScreen*  screen = nullptr;  // nullptr — пункт ещё не сделан
   const char* note = "";         // правая подпись, например «soon»
+  void (*action)() = nullptr;    // вместо экрана — просто действие (Reboot)
 };
 
 class ToolMenu : public AppScreen {

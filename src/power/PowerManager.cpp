@@ -1,5 +1,7 @@
 #include "PowerManager.h"
 
+#include <algorithm>
+
 #if defined(ARDUINO)
 #include <esp32-hal-cpu.h>   // setCpuFrequencyMhz
 #include <esp_sleep.h>
@@ -21,6 +23,12 @@ void PowerManager::setCpu(uint32_t mhz) {
   setCpuFrequencyMhz(mhz);   // снижает ток ядра в простое
 #endif
   curMhz_ = mhz;
+}
+
+void PowerManager::setBrightness(uint8_t level) {
+  cfg_.brightFull = level;
+  cfg_.brightDim = std::min<uint8_t>(cfg_.brightDim, level);
+  if (!dimmed_ && !asleep_) M5.Display.setBrightness(level);
 }
 
 void PowerManager::setTimeouts(uint32_t dimAfterMs, uint32_t sleepAfterMs) {
@@ -49,23 +57,14 @@ void PowerManager::update() {
     dimmed_ = true;
   }
 
-  // Этап 3: гасим экран и уходим в light sleep до нажатия кнопки.
+  // Этап 3: гасим экран. Будит его main по первому нажатию (и это нажатие
+  // больше ничего не делает). В light sleep не уходим: он рвёт связь BLE-пульта
+  // и USB, а с погашенным экраном и CPU на 80 МГц ток и так маленький.
   if (cfg_.sleepAfterMs && !asleep_ && idle >= cfg_.sleepAfterMs) {
     M5.Display.setBrightness(0);
     M5.Display.sleep();
+    setCpu(cfg_.cpuIdleMhz);
     asleep_ = true;
-
-#if defined(ARDUINO)
-    // Разбудить по любой из кнопок StickC. Таймер на 1 c как страховка,
-    // чтобы цикл периодически оживал и мог, например, дослать уведомление.
-    esp_sleep_enable_timer_wakeup(1000000ULL);
-    // (кнопки пробуждают через свои GPIO — настраивается под конкретный борд)
-    esp_light_sleep_start();
-
-    // Проснулись: ждём реальное нажатие, иначе снова задремлем на след. апдейте.
-    M5.update();
-    if (M5.BtnA.isPressed() || M5.BtnB.isPressed()) notifyActivity();
-#endif  // в эмуляторе просто гасим экран; любой клик в loop() разбудит
   }
 }
 

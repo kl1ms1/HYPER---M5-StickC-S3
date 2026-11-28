@@ -15,7 +15,11 @@
 
 namespace hyper {
 
-enum class Opt : uint8_t { Launcher, Color, Boot, Brightness, Sleep, Rotate, Count };
+// Новые пункты добавляются только в конец: в памяти устройства значения
+// лежат по порядку, и так старые сохранённые настройки не съезжают.
+enum class Opt : uint8_t {
+  Launcher, Color, Boot, Brightness, Sleep, Rotate, BootLogo, Keys, Count
+};
 constexpr int kOptCount = int(Opt::Count);
 
 struct OptionDef {
@@ -25,6 +29,12 @@ struct OptionDef {
 };
 
 const OptionDef& optionDef(Opt o);
+
+// В каком порядке пункты показаны на экране настроек.
+extern const Opt kMenuOrder[kOptCount];
+
+// Варианты заставки (настройка Boot logo).
+enum class BootStyle : uint8_t { Console, Logo, Matrix, Radar, Random, Count };
 
 class Settings {
  public:
@@ -46,15 +56,20 @@ class Settings {
 
   // Скорость boot-анимации: 0 — не показывать вовсе.
   float bootSpeed() const;
+  BootStyle bootStyle() const { return BootStyle(get(Opt::BootLogo)); }
 
   // Каким показывать главный экран.
-  enum class Style : uint8_t { List, Carousel };
+  enum class Style : uint8_t { Icons, List, Carousel };
   Style launcherStyle() const { return Style(get(Opt::Launcher)); }
 
+  // true — «OK» на боковой кнопке, а листает передняя (на случай другой
+  // раскладки корпуса). По умолчанию OK — большая передняя кнопка.
+  bool keysSwapped() const { return get(Opt::Keys) != 0; }
+
  private:
-  // лаунчер списком, зелёный, заставка, яркость 75%, сон 1 мин, поворот как
-  // в platformio.ini
-  uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0};
+  // крупные иконки, зелёный, заставка, яркость 75%, сон 1 мин, поворот как
+  // в platformio.ini, заставка-консоль, OK на передней кнопке
+  uint8_t v_[kOptCount] = {0, 0, 0, 2, 1, 0, 0, 0};
 };
 
 extern Settings settings;

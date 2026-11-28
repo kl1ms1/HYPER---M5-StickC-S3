@@ -137,7 +137,7 @@ bool ClockApp::render(M5Canvas& g) {
   gfx::textAA(g, buf, cx, (kSwTop + kSwBottom) * 0.5f, kBoldFont, 0.66f,
               running_ ? gfx::kBlack : kInkDim);
 
-  gfx::hint(g, s, running_ ? "B stop   A reset   PWR back" : "B start   A reset   PWR back");
+  gfx::hint(g, s, running_ ? "OK stop   NEXT reset   PWR back" : "OK start   NEXT reset   PWR back");
   return true;
 }
 

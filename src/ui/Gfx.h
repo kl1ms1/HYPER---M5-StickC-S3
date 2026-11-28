@@ -135,6 +135,23 @@ void strokeRoundRect(Surface s, float x0, float y0, float x1, float y1, float ra
 // Затемнение всего кадра: k = 1 без изменений, k = 0 чёрный.
 void darken(Surface s, float k);
 
+// Круг и кольцо. r — радиус до середины контура.
+void fillCircle(Surface s, float cx, float cy, float r, Rgb col, float alpha = 1.f);
+void strokeCircle(Surface s, float cx, float cy, float r, float width, Rgb col, float alpha = 1.f);
+
+// Отрезок толщиной width со скруглёнными концами.
+void line(Surface s, float x0, float y0, float x1, float y1, float width, Rgb col,
+          float alpha = 1.f);
+
+// Дуга окружности от угла a0 до a1 (радианы, a1 > a0). Угол 0 — вправо, растёт
+// по часовой стрелке, потому что ось y на экране смотрит вниз. Концы скруглены.
+void arc(Surface s, float cx, float cy, float r, float width, float a0, float a1, Rgb col,
+         float alpha = 1.f);
+
+// Залитый треугольник; порядок вершин любой.
+void fillTriangle(Surface s, float x0, float y0, float x1, float y1, float x2, float y2, Rgb col,
+                  float alpha = 1.f);
+
 // ---------------------------------------------------------------------------
 // Текст
 // ---------------------------------------------------------------------------
@@ -161,11 +178,13 @@ void divider(Surface s, float w, float y, Rgb col, float alpha = 0.3f);
 // Шрифты и размеры интерфейса — одни на все экраны, чтобы они не разъезжались.
 extern const lgfx::IFont* const kUiFont;
 extern const lgfx::IFont* const kUiBoldFont;
-constexpr float kUiZoom = 0.56f;       // строки списков
-constexpr float kUiTitleZoom = 0.5f;   // заголовок и статус-бар
-constexpr float kUiPad = 7.f;          // отступ от края экрана
-constexpr float kUiRowH = 21.f;        // высота строки списка
-constexpr float kHeaderH = 19.f;       // ниже шапки начинается содержимое
+// Крупно, как в Bruce: на экране 4 строки, их легко читать с руки.
+constexpr float kUiZoom = 0.66f;       // строки списков
+constexpr float kUiTitleZoom = 0.6f;   // заголовок и статус-бар
+constexpr float kUiPad = 8.f;          // отступ от края экрана
+constexpr float kUiRowH = 27.f;        // высота строки списка
+constexpr float kHeaderH = 23.f;       // ниже шапки начинается содержимое
+constexpr int   kUiRows = 4;           // целых строк списка на экране
 
 // Шапка экрана: название слева цветом темы, справа пометка, под ними линия.
 void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent);

@@ -24,7 +24,9 @@ const uint8_t kBrightValues[] = {64, 110, 170, 255};
 const char* const kSleepNames[] = {"30s", "1m", "3m", "Off"};
 const uint32_t kSleepMs[] = {30000, 60000, 180000, 0};
 const char* const kRotateNames[] = {"Normal", "Flip"};
-const char* const kLauncherNames[] = {"List", "Carousel"};
+const char* const kLauncherNames[] = {"Icons", "List", "Carousel"};
+const char* const kBootLogoNames[] = {"Console", "Logo", "Matrix", "Radar", "Random"};
+const char* const kKeysNames[] = {"Front OK", "Side OK"};
 
 const OptionDef kDefs[kOptCount] = {
     {"Launcher", kLauncherNames, uint8_t(sizeof(kLauncherNames) / sizeof(*kLauncherNames))},
@@ -33,7 +35,11 @@ const OptionDef kDefs[kOptCount] = {
     {"Brightness", kBrightNames, uint8_t(sizeof(kBrightNames) / sizeof(*kBrightNames))},
     {"Sleep", kSleepNames, uint8_t(sizeof(kSleepNames) / sizeof(*kSleepNames))},
     {"Rotate", kRotateNames, uint8_t(sizeof(kRotateNames) / sizeof(*kRotateNames))},
+    {"Boot logo", kBootLogoNames, uint8_t(sizeof(kBootLogoNames) / sizeof(*kBootLogoNames))},
+    {"Buttons", kKeysNames, uint8_t(sizeof(kKeysNames) / sizeof(*kKeysNames))},
 };
+static_assert(sizeof(kBootLogoNames) / sizeof(*kBootLogoNames) == int(BootStyle::Count),
+              "Boot logo names must match BootStyle");
 
 constexpr const char* kNvsNamespace = "astra";
 constexpr const char* kNvsKey = "opts";
@@ -42,15 +48,21 @@ constexpr const char* kNvsKey = "opts";
 
 Settings settings;
 
+const Opt kMenuOrder[kOptCount] = {Opt::Launcher, Opt::Color,  Opt::BootLogo, Opt::Boot,
+                                   Opt::Brightness, Opt::Sleep, Opt::Rotate,   Opt::Keys};
+
 const OptionDef& optionDef(Opt o) { return kDefs[int(o)]; }
 
 void Settings::begin() {
 #if defined(ARDUINO)
   Preferences p;
   if (p.begin(kNvsNamespace, true)) {
+    // Прошивка постарше могла сохранить меньше пунктов: берём сколько есть,
+    // остальные остаются по умолчанию.
     uint8_t stored[kOptCount];
-    if (p.getBytes(kNvsKey, stored, sizeof(stored)) == sizeof(stored)) {
-      for (int i = 0; i < kOptCount; ++i)
+    const size_t len = p.getBytesLength(kNvsKey);
+    if (len > 0 && len <= sizeof(stored) && p.getBytes(kNvsKey, stored, len) == len) {
+      for (size_t i = 0; i < len; ++i)
         if (stored[i] < kDefs[i].count) v_[i] = stored[i];
     }
     p.end();

@@ -103,16 +103,134 @@ const lgfx::IFont* const kUiBoldFont = &fonts::FreeSansBold12pt7b;
 void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent) {
   if (!s) return;
   const float w = float(s.w);
-  textAA(g, title, kUiPad, 9.f, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
+  const float cy = kHeaderH * 0.5f - 1.f;
+  textAA(g, title, kUiPad, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
   if (badge && *badge)
-    textAA(g, badge, w - kUiPad, 9.f, kUiFont, kUiTitleZoom, kInkDim, Align::Right);
+    textAA(g, badge, w - kUiPad, cy, kUiFont, 0.52f, kInkDim, Align::Right);
   divider(s, w, kHeaderH - 1.f, kInkDim, 0.35f);
 }
 
 void hint(M5Canvas& g, Surface s, const char* text) {
   if (!s || !text || !*text) return;
-  textAA(g, text, s.w * 0.5f, s.h - 7.f, kUiFont, 0.44f, mix(kBlack, kInkDim, 0.85f),
+  textAA(g, text, s.w * 0.5f, s.h - 8.f, kUiFont, 0.46f, mix(kBlack, kInkDim, 0.95f),
          Align::Center);
+}
+
+void fillCircle(Surface s, float cx, float cy, float r, Rgb col, float alpha) {
+  if (!s || alpha <= 0.01f || r <= 0.f) return;
+  const Box b = clip(s, boxAround(cx, cy, r + 1.f, r + 1.f));
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float dy = y + 0.5f - cy;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float dx = x + 0.5f - cx;
+      const float c = coverage(sqrtf(dx * dx + dy * dy) - r);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
+}
+
+void strokeCircle(Surface s, float cx, float cy, float r, float width, Rgb col, float alpha) {
+  if (!s || alpha <= 0.01f || r <= 0.f) return;
+  const float hw = width * 0.5f;
+  const Box b = clip(s, boxAround(cx, cy, r + hw + 1.f, r + hw + 1.f));
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float dy = y + 0.5f - cy;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float dx = x + 0.5f - cx;
+      const float c = coverage(fabsf(sqrtf(dx * dx + dy * dy) - r) - hw);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
+}
+
+void line(Surface s, float x0, float y0, float x1, float y1, float width, Rgb col, float alpha) {
+  if (!s || alpha <= 0.01f) return;
+  const float hw = width * 0.5f;
+  const Box b = clip(s, {int(floorf(std::min(x0, x1) - hw - 1.f)), int(floorf(std::min(y0, y1) - hw - 1.f)),
+                         int(ceilf(std::max(x0, x1) + hw + 1.f)), int(ceilf(std::max(y0, y1) + hw + 1.f))});
+  const float bx = x1 - x0, by = y1 - y0;
+  const float bb = bx * bx + by * by;
+  const float inv = bb > 1e-6f ? 1.f / bb : 0.f;
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float py = y + 0.5f - y0;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float px = x + 0.5f - x0;
+      const float h = clamp01((px * bx + py * by) * inv);
+      const float dx = px - bx * h, dy = py - by * h;
+      const float c = coverage(sqrtf(dx * dx + dy * dy) - hw);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
+}
+
+void arc(Surface s, float cx, float cy, float r, float width, float a0, float a1, Rgb col,
+         float alpha) {
+  if (!s || alpha <= 0.01f || r <= 0.f || a1 <= a0) return;
+  constexpr float kTwoPi = 6.2831853f;
+  const float span = fminf(a1 - a0, kTwoPi);
+  const float hw = width * 0.5f;
+  const float e0x = cx + r * cosf(a0), e0y = cy + r * sinf(a0);
+  const float e1x = cx + r * cosf(a0 + span), e1y = cy + r * sinf(a0 + span);
+  const Box b = clip(s, boxAround(cx, cy, r + hw + 1.f, r + hw + 1.f));
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float dy = y + 0.5f - cy;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float dx = x + 0.5f - cx;
+      float t = atan2f(dy, dx) - a0;
+      while (t < 0.f) t += kTwoPi;
+      while (t >= kTwoPi) t -= kTwoPi;
+      float d;
+      if (t <= span) {
+        d = fabsf(sqrtf(dx * dx + dy * dy) - r) - hw;
+      } else {
+        // За пределами дуги — расстояние до ближайшего скруглённого конца.
+        const float ax = x + 0.5f - e0x, ay = y + 0.5f - e0y;
+        const float bx = x + 0.5f - e1x, by = y + 0.5f - e1y;
+        d = sqrtf(fminf(ax * ax + ay * ay, bx * bx + by * by)) - hw;
+      }
+      const float c = coverage(d);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
+}
+
+void fillTriangle(Surface s, float x0, float y0, float x1, float y1, float x2, float y2, Rgb col,
+                  float alpha) {
+  if (!s || alpha <= 0.01f) return;
+  // Вершины по часовой стрелке (в экранных координатах), чтобы нормали рёбер
+  // смотрели наружу.
+  if ((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0) < 0.f) {
+    std::swap(x1, x2);
+    std::swap(y1, y2);
+  }
+  const float vx[3] = {x0, x1, x2}, vy[3] = {y0, y1, y2};
+  float nx[3], ny[3], nc[3];
+  for (int i = 0; i < 3; ++i) {
+    const int j = (i + 1) % 3;
+    const float ex = vx[j] - vx[i], ey = vy[j] - vy[i];
+    const float len = sqrtf(ex * ex + ey * ey);
+    if (len < 1e-4f) return;
+    nx[i] = ey / len;
+    ny[i] = -ex / len;
+    nc[i] = -(nx[i] * vx[i] + ny[i] * vy[i]);
+  }
+  const Box b = clip(s, {int(floorf(std::min({x0, x1, x2}) - 1.f)), int(floorf(std::min({y0, y1, y2}) - 1.f)),
+                         int(ceilf(std::max({x0, x1, x2}) + 1.f)), int(ceilf(std::max({y0, y1, y2}) + 1.f))});
+  for (int y = b.y0; y <= b.y1; ++y) {
+    uint16_t* row = s.row(y);
+    const float py = y + 0.5f;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const float px = x + 0.5f;
+      float d = -1e9f;
+      for (int i = 0; i < 3; ++i) d = fmaxf(d, nx[i] * px + ny[i] * py + nc[i]);
+      const float c = coverage(d);
+      if (c > 0.f) blendPx(&row[x], col, c * alpha);
+    }
+  }
 }
 
 void darken(Surface s, float k) {

@@ -1,13 +1,11 @@
 #include "Radio.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <algorithm>
 
 #if defined(ARDUINO)
-#include <BLEAdvertisedDevice.h>
-#include <BLEDevice.h>
-#include <BLEScan.h>
 #include <WiFi.h>
 #else
 #include <M5Unified.h>  // ради lgfx::millis() в заглушке
@@ -17,42 +15,9 @@ namespace hyper {
 namespace radio {
 namespace {
 
-constexpr int kBleScanSeconds = 4;
-
-State bleState_ = State::Idle;
-Dev bleFound_[kMaxResults];
-int bleCount_ = 0;
-
-void addDev(const char* name, const char* addr, int rssi) {
-  for (int i = 0; i < bleCount_; ++i)
-    if (strcmp(bleFound_[i].addr, addr) == 0) {  // то же устройство — обновим уровень
-      bleFound_[i].rssi = int8_t(rssi);
-      return;
-    }
-  if (bleCount_ >= kMaxResults) return;
-  Dev& d = bleFound_[bleCount_++];
-  snprintf(d.name, sizeof(d.name), "%s", (name && *name) ? name : addr);
-  snprintf(d.addr, sizeof(d.addr), "%s", addr);
-  d.rssi = int8_t(rssi);
-}
-
-void sortDevs() {
-  std::sort(bleFound_, bleFound_ + bleCount_,
-            [](const Dev& a, const Dev& b) { return a.rssi > b.rssi; });
-}
-
 #if defined(ARDUINO)
 
 bool wifiStarted_ = false;
-
-class ScanCallbacks : public BLEAdvertisedDeviceCallbacks {
-  void onResult(BLEAdvertisedDevice d) override {
-    addDev(d.haveName() ? d.getName().c_str() : "", d.getAddress().toString().c_str(),
-           d.haveRSSI() ? d.getRSSI() : -127);
-  }
-};
-ScanCallbacks bleCallbacks_;
-bool bleInited_ = false;
 
 #else  // эмулятор: заранее заготовленный список
 
@@ -65,12 +30,6 @@ const Net kFakeNets[] = {
     {"iPhone (Klim)", -74, 44, false}, {"MGTS_GPON_8821", -79, 9, false},
     {"DIR-300", -86, 3, true},     {"Rostelecom_B2", -91, 13, false},
 };
-const Dev kFakeDevs[] = {
-    {"Mi Band 8", "DE:12:9A:04:11:7C", -44},  {"AirPods Pro", "4C:8A:21:E0:5B:33", -61},
-    {"Redmi Buds", "A0:6F:AA:18:92:0D", -68}, {"Tile Mate", "F1:22:3C:71:08:B9", -73},
-    {"", "C8:91:02:7E:44:1A", -81},           {"TV Samsung", "50:32:75:1C:66:2E", -88},
-};
-
 #endif
 
 }  // namespace
@@ -138,57 +97,8 @@ int wifiResults(Net* out, int max) {
 
 #endif
 
-// ---------------------------------------------------------------------------
-// BLE
-// ---------------------------------------------------------------------------
-
-void bleBegin() {
-  bleCount_ = 0;
-  bleState_ = State::Running;
-#if !defined(ARDUINO)
-  fakeStart_ = lgfx::millis();
-#endif
-}
-
-void bleRun() {
-  if (bleState_ != State::Running) return;
-
-#if defined(ARDUINO)
-  if (!bleInited_) {
-    BLEDevice::init("");
-    bleInited_ = true;
-  }
-  BLEScan* scan = BLEDevice::getScan();
-  scan->setAdvertisedDeviceCallbacks(&bleCallbacks_, /*wantDuplicates=*/false);
-  scan->setActiveScan(false);  // пассивно: не запрашиваем имена дополнительно
-  scan->setInterval(100);
-  scan->setWindow(99);
-  scan->start(kBleScanSeconds, false);
-  scan->clearResults();
-#else
-  for (const Dev& d : kFakeDevs) addDev(d.name, d.addr, d.rssi);
-#endif
-
-  sortDevs();
-  bleState_ = State::Done;
-}
-
-State bleState() { return bleState_; }
-
-int bleResults(Dev* out, int max) {
-  const int count = std::min(bleCount_, max);
-  for (int i = 0; i < count; ++i) out[i] = bleFound_[i];
-  return count;
-}
-
 void stop() {
-  bleState_ = State::Idle;
-  bleCount_ = 0;
 #if defined(ARDUINO)
-  if (bleInited_) {
-    BLEDevice::deinit(true);
-    bleInited_ = false;
-  }
   WiFi.scanDelete();
   WiFi.mode(WIFI_OFF);
   wifiStarted_ = false;

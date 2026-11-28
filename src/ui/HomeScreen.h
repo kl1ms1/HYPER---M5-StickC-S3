@@ -2,8 +2,10 @@
 //
 // HomeScreen — главный экран Astra OS для M5StickC S3 (ландшафт, ~240x135).
 //
-// Два вида на выбор (настройка Launcher):
-//   List — плотный список строк, выбранная подсвечена заливкой (по умолчанию);
+// Три вида на выбор (настройка Launcher):
+//   Icons — как в Bruce: одна крупная иконка в рамке, название под ней,
+//           стрелки по бокам; листается со сдвигом (по умолчанию);
+//   List — список строк с маленькими значками, выбранная залита акцентом;
 //   Carousel — выбранное приложение в центре, соседние мельче по бокам.
 //
 // Весь интерфейс рисуется одним цветом из настроек: разноцветные плитки
@@ -21,12 +23,13 @@
 #include <vector>
 
 #include "Gfx.h"
+#include "Icons.h"
 
 namespace hyper {
 
 struct AppTile {
   std::string name;
-  std::string glyph;                 // 1-2 символа — метка приложения
+  Icon icon = Icon::None;            // векторная иконка приложения
   std::function<void()> onOpen = nullptr;
 };
 
@@ -36,10 +39,10 @@ class HomeScreen {
   void clear() { tiles_.clear(); sel_ = 0; scroll_ = 0.f; dirty_ = true; }
 
   // Навигация под 3 кнопки.
-  void next() { step(+1); }           // Btn A: следующее приложение
-  void prev() { step(-1); }
-  void open() { if (inRange() && tiles_[sel_].onOpen) tiles_[sel_].onOpen(); }  // Btn B
-  void home() { sel_ = 0; dirty_ = true; }                                      // Btn PWR (коротко)
+  void next() { step(+1); }           // следующее приложение
+  void prev() { step(-1); }           // предыдущее
+  void open() { if (inRange() && tiles_[sel_].onOpen) tiles_[sel_].onOpen(); }  // OK
+  void home() { sel_ = 0; dirty_ = true; }
 
   int selected() const { return sel_; }
   int count()    const { return (int)tiles_.size(); }
@@ -60,6 +63,7 @@ class HomeScreen {
   bool advanceScroll();
   bool advanceListScroll();
 
+  void drawIcons(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
   void drawCarousel(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
   void drawList(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
   void drawStatusBar(M5Canvas& g, gfx::Surface s, gfx::Rgb accent);
