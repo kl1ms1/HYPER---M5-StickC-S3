@@ -48,13 +48,12 @@ jobs:
           set -eu
           BUILD=.pio/build/stickc_s3
           BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
-          pio pkg exec -p tool-esptoolpy -- esptool.py \
-            --chip esp32s3 merge_bin -o astra-os-full.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 8MB \
-            0x0 "$BUILD/bootloader.bin" \
-            0x8000 "$BUILD/partitions.bin" \
-            0xe000 "$BOOT_APP0" \
-            0x10000 "$BUILD/firmware.bin"
+          # esptool 5 (ядро Arduino 3.x) называет команду merge-bin, старый — merge_bin.
+          ARGS="0x0 $BUILD/bootloader.bin 0x8000 $BUILD/partitions.bin 0xe000 $BOOT_APP0 0x10000 $BUILD/firmware.bin"
+          pio pkg exec -p tool-esptool -- esptool --chip esp32s3 merge-bin -o astra-os-full.bin \
+              --flash-mode dio --flash-freq 80m --flash-size 8MB $ARGS \
+            || pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32s3 merge_bin -o astra-os-full.bin \
+              --flash_mode dio --flash_freq 80m --flash_size 8MB $ARGS
           cp "$BUILD/firmware.bin" astra-os-app.bin
           ls -l astra-os-full.bin astra-os-app.bin
 

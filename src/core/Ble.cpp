@@ -116,6 +116,16 @@ using BleStr = std::string;
 #endif
 
 constexpr const char* kDeviceName = "Astra OS";
+
+// Ядро Arduino 3.x на ESP32-S3 собрано с NimBLE, 2.x — с Bluedroid: типы
+// рекламы и настройка сопряжения у них называются по-разному.
+#if defined(CONFIG_NIMBLE_ENABLED)
+constexpr uint8_t kAdvConnectable = BLE_GAP_CONN_MODE_UND;
+constexpr uint8_t kAdvBeacon = BLE_GAP_CONN_MODE_NON;
+#else
+constexpr esp_ble_adv_type_t kAdvConnectable = ADV_TYPE_IND;
+constexpr esp_ble_adv_type_t kAdvBeacon = ADV_TYPE_NONCONN_IND;
+#endif
 bool inited_ = false;
 
 void ensureInit() {
@@ -201,8 +211,8 @@ bool remoteOn_ = false;
 bool beaconOn_ = false;
 
 class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer*, esp_ble_gatts_cb_param_t* p) override {
-    connId_ = p->connect.conn_id;
+  void onConnect(BLEServer* s) override {
+    connId_ = s->getConnId();
     connected_ = true;
   }
   void onDisconnect(BLEServer*) override {
@@ -224,8 +234,12 @@ void setupHid() {
   hid_->pnp(0x02, 0x05AC, 0x820A, 0x0210);
   hid_->hidInfo(0x00, 0x01);
 
+#if defined(CONFIG_NIMBLE_ENABLED)
+  BLESecurity::setAuthenticationMode(/*bonding=*/true, /*mitm=*/false, /*sc=*/true);
+#else
   BLESecurity* sec = new BLESecurity();
   sec->setAuthenticationMode(ESP_LE_AUTH_BOND);
+#endif
 
   hid_->reportMap(const_cast<uint8_t*>(kReportMap), sizeof(kReportMap));
   hid_->startServices();
@@ -242,7 +256,7 @@ void advertiseRemote() {
   ad.setCompleteServices(BLEUUID(uint16_t(0x1812)));
   ad.setName(kDeviceName);
   adv->setAdvertisementData(ad);
-  adv->setAdvertisementType(ADV_TYPE_IND);
+  adv->setAdvertisementType(kAdvConnectable);
   adv->start();
 }
 
@@ -523,7 +537,7 @@ void beaconStart(Beacon b) {
                       BleStr(reinterpret_cast<const char*>(frame), sizeof(frame)));
   }
   adv->setAdvertisementData(ad);
-  adv->setAdvertisementType(ADV_TYPE_NONCONN_IND);
+  adv->setAdvertisementType(kAdvBeacon);
   adv->start();
 #else
   (void)b;
