@@ -188,6 +188,10 @@ struct Theme {
 // (Pixel) или полосой слева направо (Wipe).
 enum class Transition : uint8_t { None, Pixel, Wipe };
 
+// Шрифт интерфейса (настройка Font): чем заменить kUiFont / kUiBoldFont.
+// nullptr — оставить как есть; pixel — моноширинный 6x8 без сглаживания.
+void setUiFonts(const lgfx::IFont* regular, const lgfx::IFont* bold, bool pixel);
+
 // Включить тему; accent — итоговый цвет темы (с учётом настройки Color).
 void setTheme(const Theme& t, Rgb accent);
 const Theme& theme();

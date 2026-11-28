@@ -37,7 +37,17 @@ namespace input = hyper::input;
 namespace gfx = hyper::gfx;
 
 static hyper::HomeScreen   home;
-static hyper::MenuScreen   menu;
+// Настройки — деревом, как приложение MNTM на Flipper:
+// Astra -> Interface -> Graphics / Main Menu / Desktop / Boot, Sound, Misc.
+using hyper::Opt;
+static hyper::MenuScreen gfxSettings, mainMenuSettings, deskSettings, bootSettings,
+    soundSettings, miscSettings;
+static const Opt kGfxOpts[] = {Opt::Theme, Opt::Color, Opt::Font, Opt::Transition};
+static const Opt kMainMenuOpts[] = {Opt::Launcher};
+static const Opt kDeskOpts[] = {Opt::Desktop, Opt::Mascot, Opt::AnimSpeed, Opt::DeskClock};
+static const Opt kBootOpts[] = {Opt::BootLogo, Opt::Boot, Opt::BootSound};
+static const Opt kSoundOpts[] = {Opt::Clicks, Opt::Volume, Opt::BootSound};
+static const Opt kMiscOpts[] = {Opt::Brightness, Opt::Sleep, Opt::Rotate, Opt::Keys};
 static hyper::PowerManager power;
 static M5Canvas            canvas(&M5.Display);
 
@@ -60,9 +70,22 @@ static void rebootNow();
 static void powerOffNow();
 
 // Подменю категорий.
+static hyper::ToolMenu astraMenu, interfaceMenu;
 static hyper::ToolMenu wifiMenu, bleMenu, irMenu, toolsMenu, systemMenu;
 // Подменю раскладки «как во Flipper».
 static hyper::ToolMenu fzAppsMenu, fzBadKbMenu, fzSettingsMenu;
+
+static const ToolEntry kInterface[] = {
+    {"Graphics", &gfxSettings},
+    {"Main Menu", &mainMenuSettings},
+    {"Desktop", &deskSettings},
+    {"Boot", &bootSettings},
+};
+static const ToolEntry kAstra[] = {
+    {"Interface", &interfaceMenu},
+    {"Sound", &soundSettings},
+    {"Misc", &miscSettings},
+};
 
 static const ToolEntry kWifiTools[] = {
     {"Scan networks", &wifiScan},
@@ -89,7 +112,7 @@ static const ToolEntry kSystemTools[] = {
     {"Device info", &sysApp},
     {"Boot preview", &bootPreview},
     {"Sound upload", &upload},
-    {"Settings", &menu},
+    {"Settings", &astraMenu},
     {"Reboot", nullptr, "", rebootNow},
     {"Power off", nullptr, "", powerOffNow},
 };
@@ -152,6 +175,14 @@ static void setupMenu(hyper::ToolMenu& m, const char* title, const ToolEntry (&i
 }
 
 static void buildMenus() {
+  gfxSettings.setup("Graphics", kGfxOpts, 4);
+  mainMenuSettings.setup("Main Menu", kMainMenuOpts, 1);
+  deskSettings.setup("Desktop", kDeskOpts, 4);
+  bootSettings.setup("Boot", kBootOpts, 3);
+  soundSettings.setup("Sound", kSoundOpts, 3);
+  miscSettings.setup("Misc", kMiscOpts, 4);
+  setupMenu(interfaceMenu, "Interface", kInterface);
+  setupMenu(astraMenu, "Astra", kAstra);
   setupMenu(wifiMenu, "Wi-Fi", kWifiTools);
   setupMenu(bleMenu, "Bluetooth", kBleTools);
   setupMenu(irMenu, "Infrared", kIrTools);
@@ -175,7 +206,7 @@ static void buildLauncher() {
     home.add({"Infrared", Icon::Infrared, []{ pushScreen(&irMenu); }});
     home.add({"BLE Remote", Icon::Keyboard, []{ pushScreen(&fzBadKbMenu); }});
     home.add({"Recorder", Icon::Mic,      []{ pushScreen(&recorder); }});
-    home.add({"Astra",    Icon::Star,     []{ pushScreen(&menu); }});
+    home.add({"Astra",    Icon::Star,     []{ pushScreen(&astraMenu); }});
     home.add({"Settings", Icon::Settings, []{ pushScreen(&fzSettingsMenu); }});
     return;
   }
@@ -185,7 +216,7 @@ static void buildLauncher() {
   home.add({"Infrared",  Icon::Infrared,  []{ pushScreen(&irMenu); }});
   home.add({"Tools",     Icon::Tools,     []{ pushScreen(&toolsMenu); }});
   home.add({"System",    Icon::System,    []{ pushScreen(&systemMenu); }});
-  home.add({"Settings",  Icon::Settings,  []{ pushScreen(&menu); }});
+  home.add({"Settings",  Icon::Settings,  []{ pushScreen(&astraMenu); }});
 }
 
 // Настройки, которые нужно применить к железу после изменения.
@@ -198,10 +229,17 @@ static void applySettings() {
 }
 
 static char clockBuf[6];
+static char dateBuf[16];
 static void refreshStatus() {
+  static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   auto t = M5.Rtc.getTime();
+  auto d = M5.Rtc.getDate();
   snprintf(clockBuf, sizeof(clockBuf), "%02d:%02d", t.hours, t.minutes);
+  snprintf(dateBuf, sizeof(dateBuf), "%d %s", d.date, kMonths[(d.month + 11) % 12]);
   home.setClock(clockBuf);
+  home.setDate(dateBuf);
+  home.setRadioOn(hyper::ble::remoteActive() || hyper::ble::beaconActive());
   home.setBattery(power.batteryLevel());
 }
 
@@ -372,7 +410,7 @@ void loop() {
     if (prev) cur->onPrev();
     if (select) {
       cur->onSelect();
-      if (cur == &menu) applySettings();  // яркость и поворот — сразу
+      if (cur->changesSettings()) applySettings();  // яркость, поворот, тема — сразу
     }
     if (back) cur->onBack();
     if (hyper::AppScreen* child = cur->takeChild()) pushScreen(child);

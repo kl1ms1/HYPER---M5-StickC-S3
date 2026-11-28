@@ -6,11 +6,11 @@ namespace hyper {
 
 void MenuScreen::onSelect() {
   const int i = list_.selected();
-  if (i >= kOptCount) {
+  if (i >= count_) {
     requestExit();
     return;
   }
-  const Opt o = kMenuOrder[i];
+  const Opt o = opts_[i];
   settings.cycle(o);
   list_.markDirty();
   // Звуковые настройки сразу дают послушать, что выбрали.
@@ -24,10 +24,11 @@ void MenuScreen::onSelect() {
 
 bool MenuScreen::render(M5Canvas& g) {
   return list_.draw(
-      g, "Settings", "", kRows,
-      [](void*, int i) -> ListRow {
-        if (i >= kOptCount) return {"Back", "", -1};
-        const Opt o = kMenuOrder[i];
+      g, title_, "", count_ + 1,
+      [](void* ctx, int i) -> ListRow {
+        auto* self = static_cast<MenuScreen*>(ctx);
+        if (i >= self->count_) return {"Back", "", -1};
+        const Opt o = self->opts_[i];
         ListRow r;
         r.left = optionDef(o).title;
         r.right = settings.choiceName(o);

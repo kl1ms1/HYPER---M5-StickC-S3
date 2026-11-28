@@ -27,11 +27,11 @@ const uint32_t kColorValues[] = {0,        0x33FF77, 0xFFB000, 0x00E5FF, 0xFF3B3
 const gfx::Theme kThemes[] = {
     {"Astra",    0x000000, 0xE6ECF2, 0x707880, 0x33FF77, gfx::SelStyle::Outline, true,  false, false, false, 0, false, 0},
     {"Bruce",    0x000000, 0xFFFFFF, 0x8C8C8C, 0xA64DFF, gfx::SelStyle::Fill,    true,  false, true,  false, 0, false, 0},
-    {"Flipper",  0xFF8A1F, 0x000000, 0x6B3A0E, 0x000000, gfx::SelStyle::Fill,    false, true,  false, true,  1, true , 1},
-    {"Terminal", 0x000000, 0xB8FFC8, 0x3A7A48, 0x33FF77, gfx::SelStyle::Fill,    false, true,  false, true,  1, false, 1},
+    {"Flipper",  0xFF8A1F, 0x000000, 0x6B3A0E, 0x000000, gfx::SelStyle::Fill,    false, true,  false, true, 2, true , 1},
+    {"Terminal", 0x000000, 0xB8FFC8, 0x3A7A48, 0x33FF77, gfx::SelStyle::Fill,    false, true,  false, true, 7, false, 1},
     {"Paper",    0xF2EFE6, 0x1A1A1A, 0x7A7468, 0x1A1A1A, gfx::SelStyle::Outline, true,  false, true,  false, 0, false, 0},
-    {"Neon",     0x0A0014, 0xF0E6FF, 0x7A6A99, 0xFF2BD6, gfx::SelStyle::Outline, true,  false, true,  false, 2, false, 0},
-    {"Ocean",    0x001018, 0xD8F3FF, 0x5A7F8C, 0x00C8FF, gfx::SelStyle::Fill,    true,  false, false, true,  0, false, 0},
+    {"Neon",     0x0A0014, 0xF0E6FF, 0x7A6A99, 0xFF2BD6, gfx::SelStyle::Outline, true,  false, true,  false, 10, false, 0},
+    {"Ocean",    0x001018, 0xD8F3FF, 0x5A7F8C, 0x00C8FF, gfx::SelStyle::Fill,    true,  false, false, true, 1, false, 0},
 };
 constexpr int kThemeCount = sizeof(kThemes) / sizeof(*kThemes);
 const char* const kThemeNames[kThemeCount] = {"Astra", "Bruce", "Flipper", "Terminal",
@@ -48,13 +48,19 @@ const uint8_t kBrightValues[] = {64, 110, 170, 255};
 const char* const kSleepNames[] = {"30s", "1m", "3m", "Off"};
 const uint32_t kSleepMs[] = {30000, 60000, 180000, 0};
 const char* const kRotateNames[] = {"Normal", "Flip"};
-const char* const kLauncherNames[] = {"Auto", "Icons", "List", "Carousel"};
+const char* const kLauncherNames[] = {"Auto", "Icons", "Rows",    "List", "Wii",  "DSi",
+                                      "PS4",  "Vertical", "C64", "Compact", "MNTM", "CoverFlow"};
+const char* const kFontNames[] = {"Auto", "Sans", "Serif", "Mono", "Round", "DejaVu", "Pixel"};
+const char* const kDesktopNames[] = {"Auto", "On", "Off"};
+const char* const kMascotNames[] = {"Dolphin", "Cat"};
+const char* const kAnimSpeedNames[] = {"Slow", "Normal", "Fast"};
+const char* const kDeskClockNames[] = {"Off", "Time", "Time+Date"};
 const char* const kBootLogoNames[] = {"Console", "Logo",    "Matrix", "Radar",
                                       "Glitch",  "Minimal", "Random"};
 const char* const kKeysNames[] = {"Front OK", "Side OK"};
 
 const OptionDef kDefs[kOptCount] = {
-    {"Launcher", kLauncherNames, uint8_t(sizeof(kLauncherNames) / sizeof(*kLauncherNames))},
+    {"Main menu", kLauncherNames, uint8_t(sizeof(kLauncherNames) / sizeof(*kLauncherNames))},
     {"Color", kColorNames, uint8_t(sizeof(kColorNames) / sizeof(*kColorNames))},
     {"Boot anim", kBootNames, uint8_t(sizeof(kBootNames) / sizeof(*kBootNames))},
     {"Brightness", kBrightNames, uint8_t(sizeof(kBrightNames) / sizeof(*kBrightNames))},
@@ -67,6 +73,11 @@ const OptionDef kDefs[kOptCount] = {
     {"Key clicks", kClickNames, uint8_t(sizeof(kClickNames) / sizeof(*kClickNames))},
     {"Volume", kVolumeNames, uint8_t(sizeof(kVolumeNames) / sizeof(*kVolumeNames))},
     {"Transition", kTransitionNames, uint8_t(sizeof(kTransitionNames) / sizeof(*kTransitionNames))},
+    {"Font", kFontNames, uint8_t(sizeof(kFontNames) / sizeof(*kFontNames))},
+    {"Desktop", kDesktopNames, uint8_t(sizeof(kDesktopNames) / sizeof(*kDesktopNames))},
+    {"Mascot", kMascotNames, uint8_t(sizeof(kMascotNames) / sizeof(*kMascotNames))},
+    {"Anim speed", kAnimSpeedNames, uint8_t(sizeof(kAnimSpeedNames) / sizeof(*kAnimSpeedNames))},
+    {"Desk clock", kDeskClockNames, uint8_t(sizeof(kDeskClockNames) / sizeof(*kDeskClockNames))},
 };
 static_assert(sizeof(kBootSoundNames) / sizeof(*kBootSoundNames) == int(BootSound::Count), "");
 static_assert(sizeof(kClickNames) / sizeof(*kClickNames) == int(ClickSound::Count), "");
@@ -81,8 +92,9 @@ constexpr const char* kNvsKey = "opts";
 Settings settings;
 
 const Opt kMenuOrder[kOptCount] = {
-    Opt::Theme,     Opt::Color,  Opt::Launcher, Opt::Transition, Opt::BootLogo,
-    Opt::Boot,      Opt::BootSound, Opt::Clicks, Opt::Volume,    Opt::Brightness,
+    Opt::Theme,     Opt::Color,  Opt::Font,       Opt::Transition, Opt::Launcher,
+    Opt::Desktop,   Opt::Mascot, Opt::AnimSpeed,  Opt::DeskClock,  Opt::BootLogo,
+    Opt::Boot,      Opt::BootSound, Opt::Clicks,  Opt::Volume,     Opt::Brightness,
     Opt::Sleep,     Opt::Rotate, Opt::Keys};
 
 int themeCount() { return kThemeCount; }
@@ -106,6 +118,7 @@ void Settings::begin() {
   }
 #endif
   applyTheme();
+  applyFont();
 }
 
 void Settings::save() {
@@ -123,6 +136,7 @@ void Settings::cycle(Opt o) {
   v_[i] = uint8_t((v_[i] + 1) % kDefs[i].count);
   save();
   if (o == Opt::Theme || o == Opt::Color) applyTheme();
+  if (o == Opt::Font) applyFont();
 }
 
 void Settings::applyTheme() const { gfx::setTheme(kThemes[get(Opt::Theme)], accent()); }
@@ -130,6 +144,28 @@ void Settings::applyTheme() const { gfx::setTheme(kThemes[get(Opt::Theme)], acce
 Settings::Style Settings::launcherStyle() const {
   const uint8_t v = get(Opt::Launcher);
   return Style(v ? v - 1 : kThemes[get(Opt::Theme)].launcher);
+}
+
+bool Settings::desktop() const {
+  const uint8_t v = get(Opt::Desktop);
+  return v == 0 ? kThemes[get(Opt::Theme)].desktop : v == 1;
+}
+
+float Settings::animSpeed() const {
+  static const float k[] = {0.5f, 1.f, 2.f};
+  return k[get(Opt::AnimSpeed)];
+}
+
+void Settings::applyFont() const {
+  switch (get(Opt::Font)) {
+    case 1: gfx::setUiFonts(&fonts::FreeSans12pt7b, &fonts::FreeSansBold12pt7b, false); break;
+    case 2: gfx::setUiFonts(&fonts::FreeSerif12pt7b, &fonts::FreeSerifBold12pt7b, false); break;
+    case 3: gfx::setUiFonts(&fonts::FreeMono12pt7b, &fonts::FreeMonoBold12pt7b, false); break;
+    case 4: gfx::setUiFonts(&fonts::Orbitron_Light_24, &fonts::Orbitron_Light_24, false); break;
+    case 5: gfx::setUiFonts(&fonts::DejaVu24, &fonts::DejaVu24, false); break;
+    case 6: gfx::setUiFonts(nullptr, nullptr, true); break;
+    default: gfx::setUiFonts(nullptr, nullptr, false); break;  // как в теме
+  }
 }
 
 uint8_t Settings::volume() const { return kVolumeValues[get(Opt::Volume)]; }

@@ -26,6 +26,9 @@ class AppScreen {
   virtual void onSelect() {}  // передняя кнопка: OK
   virtual void onBack() { requestExit(); }  // удержание OK: назад
 
+  // true — экран меняет настройки, и после OK их надо применить к железу.
+  virtual bool changesSettings() const { return false; }
+
   // false — кадр не изменился и отправлять его на экран не нужно.
   virtual bool render(M5Canvas& g) = 0;
 

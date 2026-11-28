@@ -87,9 +87,18 @@ Rgb kInk = rgb(0xE6ECF2);
 Rgb kInkDim = rgb(0x707880);
 
 namespace {
+const lgfx::IFont* uiRegular = nullptr;  // замена шрифта интерфейса (настройка Font)
+const lgfx::IFont* uiBold = nullptr;
+bool uiPixel = false;
 Theme current = {"Astra", 0x000000, 0xE6ECF2, 0x707880, 0x33FF77, SelStyle::Outline,
                  true, false, false, false, 0, false, 0};
 }  // namespace
+
+void setUiFonts(const lgfx::IFont* regular, const lgfx::IFont* bold, bool pixel) {
+  uiRegular = regular;
+  uiBold = bold;
+  uiPixel = pixel;
+}
 
 void setTheme(const Theme& t, Rgb accent) {
   current = t;
@@ -343,11 +352,21 @@ struct Resolved {
   bool pixel;
 };
 const lgfx::IFont* const kPixelFont = &fonts::Font0;
+
 Resolved resolve(const lgfx::IFont* font, float zoom) {
   if (font == kPixelFont) return {font, fmaxf(1.f, floorf(zoom + 0.01f)), true};
-  if (!current.pixelFont) return {font, zoom, false};
-  const float h = float(metrics(font).fontHeight());
-  return {kPixelFont, fmaxf(1.f, floorf(zoom * h / 8.f + 0.45f)), true};
+  const bool isUi = font == kUiFont || font == kUiBoldFont;
+  if (current.pixelFont || (isUi && uiPixel)) {
+    const float h = float(metrics(font).fontHeight());
+    return {kPixelFont, fmaxf(1.f, floorf(zoom * h / 8.f + 0.45f)), true};
+  }
+  const lgfx::IFont* sub = font == kUiBoldFont ? uiBold : (font == kUiFont ? uiRegular : nullptr);
+  if (sub && sub != font) {
+    // Другой шрифт другой высоты: масштаб подгоняем, чтобы строки не прыгали.
+    const float k = float(metrics(font).fontHeight()) / float(metrics(sub).fontHeight());
+    return {sub, zoom * k, false};
+  }
+  return {font, zoom, false};
 }
 }  // namespace
 
