@@ -93,6 +93,16 @@ void highlightRow(Surface s, float w, float y0, float y1, Rgb accent) {
   fillRoundRect(s, 0.f, y0, w - 1.f, y1, 0.f, accent, 1.f);
 }
 
+void selectRow(Surface s, float x0, float y0, float x1, float y1, Rgb accent) {
+  fillRoundRect(s, x0, y0, x1, y1, 4.f, accent, 0.12f);
+  strokeRoundRect(s, x0, y0, x1, y1, 4.f, 1.2f, accent, 1.f);
+}
+
+void frame(Surface s, Rgb accent) {
+  if (!s) return;
+  strokeRoundRect(s, 0.f, 0.f, s.w - 1.f, s.h - 1.f, 7.f, 1.f, accent, 0.75f);
+}
+
 void divider(Surface s, float w, float y, Rgb col, float alpha) {
   fillRoundRect(s, 0.f, y, w - 1.f, y, 0.f, col, alpha);
 }
@@ -103,11 +113,11 @@ const lgfx::IFont* const kUiBoldFont = &fonts::FreeSansBold12pt7b;
 void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent) {
   if (!s) return;
   const float w = float(s.w);
-  const float cy = kHeaderH * 0.5f - 1.f;
-  textAA(g, title, kUiPad, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
+  const float cy = kHeaderH * 0.5f + 1.f;
+  frame(s, accent);
+  textAA(g, title, kUiPad + 3.f, cy, kUiBoldFont, kUiTitleZoom, accent, Align::Left);
   if (badge && *badge)
-    textAA(g, badge, w - kUiPad, cy, kUiFont, 0.52f, kInkDim, Align::Right);
-  divider(s, w, kHeaderH - 1.f, kInkDim, 0.35f);
+    textAA(g, badge, w - kUiPad - 3.f, cy, kUiFont, 0.48f, kInkDim, Align::Right);
 }
 
 void hint(M5Canvas& g, Surface s, const char* text) {

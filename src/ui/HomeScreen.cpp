@@ -20,10 +20,9 @@ constexpr float kTagX = gfx::kUiPad;
 constexpr float kIconColW = 30.f;         // колонка значков в режиме списка
 
 // Вид «Icons»: одна крупная иконка в рамке, как в Bruce.
-constexpr float kBigIconCy = 61.f;
-constexpr float kBigIconSize = 54.f;
-constexpr float kBigNameCy = 105.f;
-constexpr float kDotsCy = 123.f;
+constexpr float kBigIconCy = 64.f;
+constexpr float kBigIconSize = 50.f;
+constexpr float kBigNameCy = 110.f;
 constexpr float kSlide = 170.f;           // сдвиг при перелистывании, точек
 
 // Карусель: квадратные плитки без скруглений и свечения.
@@ -36,7 +35,6 @@ constexpr int kVisible = 2;
 constexpr float kScrollEase = 0.3f;
 
 const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kBoldFont = &fonts::FreeSansBold12pt7b;
 constexpr float kRowZoom = gfx::kUiZoom;
 constexpr float kStatusZoom = 0.56f;
 
@@ -109,21 +107,10 @@ void HomeScreen::drawBattery(gfx::Surface s, float right, float cy, Rgb accent) 
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const float cy = kStatusH * 0.5f - 1.f;
 
-  gfx::textAA(g, "Astra OS", kTagX, cy, kBoldFont, kStatusZoom, accent, gfx::Align::Left);
-
+  // Минимум, как в Bruce: время слева, батарейка справа, без линий и подписей.
   if (!clock_.empty())
-    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kFont, kStatusZoom, kInk, gfx::Align::Center,
-                0.9f);
-
-  if (batt_ >= 0) {
-    const float right = s.w - kTagX;
-    drawBattery(s, right, cy, accent);
-    char pct[8];
-    snprintf(pct, sizeof(pct), "%d%%", batt_);
-    gfx::textAA(g, pct, right - 25.f, cy, kFont, kStatusZoom, kInkDim, gfx::Align::Right);
-  }
-
-  gfx::divider(s, float(s.w), kStatusH, kInkDim, 0.35f);
+    gfx::textAA(g, clock_.c_str(), kTagX, cy, kFont, kStatusZoom, kInkDim, gfx::Align::Left);
+  if (batt_ >= 0) drawBattery(s, s.w - kTagX, cy, accent);
 }
 
 // Список: выбранная строка заливается акцентом, а текст и значок на ней
@@ -142,14 +129,13 @@ void HomeScreen::drawList(M5Canvas& g, gfx::Surface s, Rgb accent) {
 
     const AppTile& t = tiles_[i];
     const bool sel = (i == sel_);
-    if (sel) gfx::fillRoundRect(s, 0.f, top + 1.f, w - 1.f, top + kRowH - 2.f, 3.f, accent, 1.f);
+    if (sel) gfx::selectRow(s, 4.f, top + 1.f, w - 5.f, top + kRowH - 2.f, accent);
 
-    icons::draw(s, t.icon, kTagX + 10.f, cy, 19.f, sel ? gfx::kBlack : accent);
-    const float nameX = kTagX + kIconColW;
+    icons::draw(s, t.icon, kTagX + 12.f, cy, 19.f, sel ? accent : kInkDim);
+    const float nameX = kTagX + kIconColW + 2.f;
     const float lz = gfx::fitZoom(t.name.c_str(), kFont, w - nameX - 40.f, 24.f, kRowZoom);
-    gfx::textAA(g, t.name.c_str(), nameX, cy, kFont, lz, sel ? gfx::kBlack : kInk,
-                gfx::Align::Left, sel ? 1.f : 0.9f);
-    if (sel) gfx::textAA(g, ">", w - kTagX, cy, kBoldFont, kRowZoom, gfx::kBlack, gfx::Align::Right);
+    gfx::textAA(g, t.name.c_str(), nameX, cy, kFont, lz, sel ? accent : kInk,
+                gfx::Align::Left, sel ? 1.f : 0.8f);
   }
 }
 
@@ -159,12 +145,13 @@ void HomeScreen::drawIcons(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const int n = (int)tiles_.size();
   const float w = float(s.w), cx = w * 0.5f;
 
-  gfx::strokeRoundRect(s, 2.f, kStatusH + 2.f, w - 3.f, s.h - 3.f, 7.f, 1.5f, accent, 0.55f);
-
-  // Стрелки — подсказка, что листается в обе стороны.
+  // Тонкая рамка и тонкие шевроны по бокам — больше ничего.
+  gfx::strokeRoundRect(s, 2.f, kStatusH + 1.f, w - 3.f, s.h - 3.f, 8.f, 1.f, accent, 0.75f);
   const float ay = kBigIconCy;
-  gfx::fillTriangle(s, 17.f, ay - 8.f, 17.f, ay + 8.f, 9.f, ay, accent, 0.8f);
-  gfx::fillTriangle(s, w - 18.f, ay - 8.f, w - 18.f, ay + 8.f, w - 10.f, ay, accent, 0.8f);
+  gfx::line(s, 17.f, ay - 7.f, 11.f, ay, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, 11.f, ay, 17.f, ay + 7.f, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, w - 18.f, ay - 7.f, w - 12.f, ay, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, w - 12.f, ay, w - 18.f, ay + 7.f, 1.6f, kInkDim, 0.9f);
 
   for (int i = 0; i < n; ++i) {
     float d = float(i) - scroll_;
@@ -175,17 +162,8 @@ void HomeScreen::drawIcons(M5Canvas& g, gfx::Surface s, Rgb accent) {
     const float x = cx + d * kSlide;
     icons::draw(s, tiles_[i].icon, x, kBigIconCy, kBigIconSize, accent, a);
     const char* name = tiles_[i].name.c_str();
-    const float z = gfx::fitZoom(name, kBoldFont, w - 50.f, 26.f, 0.8f);
-    gfx::textAA(g, name, x, kBigNameCy, kBoldFont, z, kInk, gfx::Align::Center, a);
-  }
-
-  // Точки страниц.
-  constexpr float kDotGap = 10.f;
-  const float x0 = cx - (n - 1) * kDotGap * 0.5f;
-  for (int i = 0; i < n; ++i) {
-    const bool on = i == sel_;
-    gfx::fillCircle(s, x0 + i * kDotGap, kDotsCy, on ? 2.8f : 1.8f, on ? accent : kInkDim,
-                    on ? 1.f : 0.7f);
+    const float z = gfx::fitZoom(name, kFont, w - 60.f, 24.f, 0.7f);
+    gfx::textAA(g, name, x, kBigNameCy, kFont, z, kInk, gfx::Align::Center, a);
   }
 }
 
@@ -204,12 +182,9 @@ void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s, Rgb accent) {
     if (half < 3.f || a <= 0.03f) return;
     const bool focused = a > 0.85f;
     const float y0 = kTileCy - half, y1 = kTileCy + half;
-    if (focused) {
-      gfx::fillRoundRect(s, x - half, y0, x + half, y1, 0.f, accent, 1.f);
-    } else {
-      gfx::strokeRoundRect(s, x - half, y0, x + half, y1, 0.f, 1.f, accent, 0.5f * a);
-    }
-    icons::draw(s, tiles_[i].icon, x, kTileCy, half * 1.45f, focused ? gfx::kBlack : accent,
+    gfx::strokeRoundRect(s, x - half, y0, x + half, y1, 6.f, focused ? 1.4f : 1.f, accent,
+                         focused ? 1.f : 0.4f * a);
+    icons::draw(s, tiles_[i].icon, x, kTileCy, half * 1.3f, focused ? accent : kInkDim,
                 focused ? 1.f : a);
   };
 
@@ -223,14 +198,10 @@ void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s, Rgb accent) {
 
   const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
   if (a > 0.02f) {
-    const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kBoldFont, s.w - 24.f, 26.f, 0.75f);
-    gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kBoldFont, lz, kInk, gfx::Align::Center,
-                a);
+    const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kFont, s.w - 24.f, 26.f, 0.7f);
+    gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kFont, lz, kInk, gfx::Align::Center, a);
   }
 
-  char pos[12];
-  snprintf(pos, sizeof(pos), "%d/%d", sel_ + 1, n);
-  gfx::textAA(g, pos, s.w - 5.f, s.h - 8.f, kFont, 0.48f, kInkDim, gfx::Align::Right, 0.8f);
 }
 
 bool HomeScreen::render(M5Canvas& g) {

@@ -129,13 +129,13 @@ bool ClockApp::render(M5Canvas& g) {
   constexpr float kSwTop = 88.f, kSwBottom = 110.f;
   snprintf(buf, sizeof(buf), "%02u:%02u.%02u", sw / 60000, sw / 1000 % 60, sw % 1000 / 10);
   if (running_) {
-    gfx::highlightRow(s, float(s.w), kSwTop, kSwBottom, accent);
+    gfx::selectRow(s, gfx::kUiPad, kSwTop, s.w - gfx::kUiPad - 1.f, kSwBottom, accent);
   } else {
     gfx::strokeRoundRect(s, gfx::kUiPad, kSwTop, s.w - gfx::kUiPad - 1.f, kSwBottom, 0.f, 1.f,
                          accent, 0.45f);
   }
   gfx::textAA(g, buf, cx, (kSwTop + kSwBottom) * 0.5f, kBoldFont, 0.66f,
-              running_ ? gfx::kBlack : kInkDim);
+              running_ ? accent : kInkDim);
 
   gfx::hint(g, s, running_ ? "OK stop   NEXT reset   PWR back" : "OK start   NEXT reset   PWR back");
   return true;

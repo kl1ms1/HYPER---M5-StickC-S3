@@ -25,7 +25,6 @@ constexpr float kBarW = 3.f, kBarGap = 2.f;
 constexpr float kBarsW = kBarCount * kBarW + (kBarCount - 1) * kBarGap;
 
 const lgfx::IFont* const kFont = gfx::kUiFont;
-const lgfx::IFont* const kBoldFont = gfx::kUiBoldFont;
 constexpr float kZoom = gfx::kUiZoom;
 constexpr float kRightZoom = 0.56f;
 
@@ -106,7 +105,9 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
     return true;
   }
 
-  const float rowRight = scrollable ? w - kScrollBarW - 3.f : w - 1.f;
+  // Строки внутри рамки экрана; справа место под тонкую полосу прокрутки.
+  const float rowLeft = 4.f;
+  const float rowRight = scrollable ? w - kScrollBarW - 7.f : w - 5.f;
 
   // Только целые строки; сколько ещё есть — видно по полосе прокрутки.
   const int first = std::max(0, int(floorf(scroll_)));
@@ -119,40 +120,38 @@ bool ListView::draw(M5Canvas& g, const char* title, const char* badge, int count
     const bool sel = (i == sel_);
     const ListRow r = fn(ctx, i);
     // Выбранная строка — заливка акцентом, текст на ней чёрный.
-    if (sel) gfx::fillRoundRect(s, 0.f, top + 1.f, rowRight, top + kRowH - 2.f, 3.f, accent, 1.f);
-    const Rgb textCol = sel ? gfx::kBlack : kInk;
-    const Rgb sideCol = sel ? gfx::kBlack : (r.accentRight ? accent : kInkDim);
+    if (sel) gfx::selectRow(s, rowLeft, top + 1.f, rowRight, top + kRowH - 2.f, accent);
+    const Rgb textCol = sel ? accent : kInk;
+    const Rgb sideCol = sel ? accent : (r.accentRight ? kInk : kInkDim);
 
     float right = rowRight - kPad + 1.f;
     if (r.bars >= 0) {
-      drawBars(s, right, cy, r.bars, sel ? gfx::kBlack : accent, sel ? gfx::kBlack : kInkDim,
-               sel ? 0.3f : 0.3f);
+      drawBars(s, right, cy, r.bars, accent, kInkDim, 0.3f);
       right -= kBarsW + 7.f;
     }
     if (r.right && *r.right) {
-      const lgfx::IFont* f = r.accentRight ? kBoldFont : kFont;
-      gfx::textAA(g, r.right, right, cy, f, kRightZoom, sideCol, gfx::Align::Right,
-                  sel ? 1.f : 0.9f);
-      right -= gfx::textWidth(r.right, f, kRightZoom) + 8.f;
+      gfx::textAA(g, r.right, right, cy, kFont, kRightZoom, sideCol, gfx::Align::Right,
+                  sel ? 1.f : 0.8f);
+      right -= gfx::textWidth(r.right, kFont, kRightZoom) + 8.f;
     }
 
-    float left = kPad;
+    float left = kPad + 3.f;
     if (r.icon != Icon::None) {
-      icons::draw(s, r.icon, kPad + kIconSize * 0.5f, cy, kIconSize, sel ? gfx::kBlack : accent);
+      icons::draw(s, r.icon, left + kIconSize * 0.5f, cy, kIconSize, sel ? accent : kInkDim);
       left += kIconCol;
     }
 
     // Подпись не должна залезать на правую часть строки.
     const float room = right - left;
     const float z = gfx::fitZoom(r.left, kFont, room, 24.f, kZoom);
-    gfx::textAA(g, r.left, left, cy, kFont, z, textCol, gfx::Align::Left, sel ? 1.f : 0.9f);
+    gfx::textAA(g, r.left, left, cy, kFont, z, textCol, gfx::Align::Left, sel ? 1.f : 0.8f);
   }
 
   // Полоса прокрутки: дорожка и ползунок длиной в видимую часть списка.
   if (scrollable) {
-    const float x1 = w - 1.f, x0 = x1 - kScrollBarW + 1.f;
-    const float y0 = kListTop + 2.f, y1 = s.h - 3.f;
-    gfx::fillRoundRect(s, x0, y0, x1, y1, 1.5f, kInkDim, 0.25f);
+    const float x1 = w - 5.f, x0 = x1 - kScrollBarW + 1.f;
+    const float y0 = kListTop + 2.f, y1 = s.h - 6.f;
+    gfx::fillRoundRect(s, x0 + 1.f, y0, x1 - 1.f, y1, 0.5f, kInkDim, 0.3f);
     const float len = (y1 - y0) * float(kVisibleRows) / float(count);
     const float maxTop = float(count - kVisibleRows);
     const float pos = y0 + (y1 - y0 - len) * gfx::clamp01(scroll_ / maxTop);

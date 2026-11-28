@@ -172,6 +172,13 @@ void clearScreen(Surface s);
 // Полоса подсветки строки: от y0 до y1 во всю ширину.
 void highlightRow(Surface s, float w, float y0, float y1, Rgb accent);
 
+// Выбранная строка в минималистичном стиле Bruce: тонкий контур цветом темы
+// и едва заметная заливка. Текст на ней рисуется цветом темы.
+void selectRow(Surface s, float x0, float y0, float x1, float y1, Rgb accent);
+
+// Тонкая рамка по краю экрана — как в меню Bruce.
+void frame(Surface s, Rgb accent);
+
 // Горизонтальная разделительная линия.
 void divider(Surface s, float w, float y, Rgb col, float alpha = 0.3f);
 
@@ -186,7 +193,8 @@ constexpr float kUiRowH = 27.f;        // высота строки списка
 constexpr float kHeaderH = 23.f;       // ниже шапки начинается содержимое
 constexpr int   kUiRows = 4;           // целых строк списка на экране
 
-// Шапка экрана: название слева цветом темы, справа пометка, под ними линия.
+// Шапка экрана: рамка по краю экрана, название слева цветом темы, справа
+// мелкая пометка. Без разделительных линий.
 void header(M5Canvas& g, Surface s, const char* title, const char* badge, Rgb accent);
 
 // Подсказка по кнопкам внизу экрана.
