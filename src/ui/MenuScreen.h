@@ -1,42 +1,46 @@
 #pragma once
 //
-// MenuScreen — вертикальный список настроек в духе Bruce: чёрный фон, выбранная
-// строка подсвечена цветом темы, список плавно доезжает при переходе.
+// MenuScreen — список настроек: слева название, справа текущее значение, OK
+// меняет его по кругу.
 //
-// Пункты берутся из таблицы настроек (core/Settings), поэтому экран не знает про
-// конкретные настройки: добавил строку в таблицу — пункт появился сам.
-// Последним идёт «Back» — выход на главный экран, потому что третья кнопка
-// занята перемещением назад по списку.
+// Экран показывает тот набор настроек, который ему дали (setup), поэтому из
+// одного класса собрано всё дерево настроек в духе приложения MNTM на Flipper:
+// Interface -> Graphics / Main Menu / Desktop / Boot, Sound, Misc.
+// Последним идёт «Back»; выйти можно и удержанием OK.
 //
 #include <M5Unified.h>
 
 #include "../core/Settings.h"
 #include "AppScreen.h"
-#include "Gfx.h"
+#include "ListView.h"
 
 namespace hyper {
 
 class MenuScreen : public AppScreen {
  public:
-  void onEnter() override { sel_ = 0; scroll_ = 0.f; dirty_ = true; }
-  void onNext() override { step(+1); }
-  void onPrev() override { step(-1); }
-  void onSelect() override;   // переключить значение пункта или выйти
+  // opts должен жить не меньше экрана (обычно static-таблица).
+  void setup(const char* title, const Opt* opts, int count) {
+    title_ = title;
+    opts_ = opts;
+    count_ = count;
+  }
 
-  void markDirty() { dirty_ = true; }
+  void onEnter() override { list_.reset(); }
+  void onReveal() override { list_.markDirty(); }
+  void onNext() override { list_.next(); }
+  void onPrev() override { list_.prev(); }
+  void onSelect() override;   // переключить значение пункта или выйти
+  bool changesSettings() const override { return true; }
+
+  void markDirty() { list_.markDirty(); }
 
   bool render(M5Canvas& g) override;  // false — кадр не изменился
 
  private:
-  static constexpr int kRows = kOptCount + 1;  // настройки плюс «Back»
-  bool isBack(int i) const { return i >= kOptCount; }
-  void step(int d) { sel_ = (sel_ + d + kRows) % kRows; dirty_ = true; }
-  bool advanceScroll();
-
-  int      sel_ = 0;
-  float    scroll_ = 0.f;   // какой пункт сейчас в центре списка
-  uint32_t lastFrame_ = 0;
-  bool     dirty_ = true;
+  const char* title_ = "Settings";
+  const Opt*  opts_ = kMenuOrder;
+  int         count_ = kOptCount;
+  ListView    list_;
 };
 
 }  // namespace hyper

@@ -3,7 +3,7 @@
 // Часы с секундомером и экран состояния системы.
 //
 // ClockApp — отдельный экран, а не список, поэтому кнопки значат своё:
-//   B — пуск/стоп секундомера, A — сброс, PWR — выход на главный экран.
+//   OK — пуск/стоп секундомера, боковая — сброс, нижняя или удержание OK — выход.
 // SysInfoApp — обычный список со строкой «Back» в конце.
 //
 #include "../ui/AppScreen.h"
@@ -14,9 +14,10 @@ namespace hyper {
 class ClockApp : public AppScreen {
  public:
   void onEnter() override;
-  void onNext() override;                      // A — сброс секундомера
-  void onPrev() override { requestExit(); }    // PWR — выход
-  void onSelect() override;                    // B — пуск/стоп
+  void onReveal() override { dirty_ = true; }
+  void onNext() override;                      // боковая — сброс секундомера
+  void onPrev() override { requestExit(); }    // нижняя — выход
+  void onSelect() override;                    // OK — пуск/стоп
   bool render(M5Canvas& g) override;
 
  private:
@@ -33,6 +34,7 @@ class ClockApp : public AppScreen {
 class SysInfoApp : public AppScreen {
  public:
   void onEnter() override;
+  void onReveal() override { list_.markDirty(); }
   void onNext() override { list_.next(); }
   void onPrev() override { list_.prev(); }
   void onSelect() override;

@@ -18,12 +18,16 @@ ListRow extraRow(int fromEnd) {
 void ScanAppBase::onSelect() {
   const int fromEnd = list_.selected() - count_;
   if (fromEnd == kBackRow) {
-    radio::stop();
-    requestExit();
+    onBack();
   } else if (fromEnd == kRescanRow) {
     startScan();
   }
-  // На самой сети или устройстве выбирать нечего.
+  // На самой сети выбирать нечего.
+}
+
+void ScanAppBase::onBack() {
+  stopScan();
+  requestExit();
 }
 
 // ---------------------------------------------------------------------------
@@ -37,6 +41,8 @@ void WifiScanApp::startScan() {
   list_.reset();
   radio::wifiStart();
 }
+
+void WifiScanApp::stopScan() { radio::stop(); }
 
 void WifiScanApp::onEnter() { startScan(); }
 
@@ -58,7 +64,7 @@ bool WifiScanApp::render(M5Canvas& g) {
     }
   }
 
-  const char* empty = state_ == radio::State::Running ? "Scanning\xE2\x80\xA6"
+  const char* empty = state_ == radio::State::Running ? "Scanning..."
                       : state_ == radio::State::Failed ? "Scan failed"
                                                        : "Nothing found";
   // Пока идёт поиск, служебных строк нет — показываем только сообщение.
@@ -71,49 +77,6 @@ bool WifiScanApp::render(M5Canvas& g) {
         return {self->nets_[i].ssid, self->right_[i], int8_t(radio::bars(self->nets_[i].rssi))};
       },
       this, empty);
-}
-
-// ---------------------------------------------------------------------------
-// BLE
-// ---------------------------------------------------------------------------
-
-void BleScanApp::startScan() {
-  count_ = 0;
-  badge_[0] = '\0';
-  state_ = radio::State::Running;
-  pendingScan_ = true;
-  list_.reset();
-  radio::bleBegin();
-}
-
-void BleScanApp::onEnter() { startScan(); }
-
-bool BleScanApp::render(M5Canvas& g) {
-  const char* empty = state_ == radio::State::Running ? "Scanning\xE2\x80\xA6" : "Nothing found";
-  const int rows = state_ == radio::State::Done ? rowCount() : 0;
-  const bool drawn = list_.draw(
-      g, "Bluetooth", badge_, rows,
-      [](void* ctx, int i) -> ListRow {
-        auto* self = static_cast<BleScanApp*>(ctx);
-        if (i >= self->count_) return extraRow(i - self->count_);
-        const radio::Dev& d = self->devs_[i];
-        return {d.name[0] ? d.name : d.addr, self->right_[i], int8_t(radio::bars(d.rssi))};
-      },
-      this, empty);
-
-  // Поиск BLE занимает несколько секунд и останавливает цикл, поэтому запускаем
-  // его только после того, как кадр с «Scanning» ушёл на экран.
-  if (pendingScan_ && drawn) {
-    pendingScan_ = false;
-    radio::bleRun();
-    count_ = radio::bleResults(devs_, radio::kMaxResults);
-    for (int i = 0; i < count_; ++i) snprintf(right_[i], sizeof(right_[i]), "%d", devs_[i].rssi);
-    snprintf(badge_, sizeof(badge_), "%d", count_);
-    state_ = radio::State::Done;
-    list_.clampTo(rowCount());
-    list_.markDirty();
-  }
-  return drawn;
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +99,11 @@ void WifiChannelsApp::onEnter() {
 }
 
 void WifiChannelsApp::onSelect() { onEnter(); }
+
+void WifiChannelsApp::onBack() {
+  radio::stop();
+  requestExit();
+}
 
 void WifiChannelsApp::collect() {
   const int n = radio::wifiResults(nets_, radio::kMaxResults);
@@ -175,14 +143,14 @@ bool WifiChannelsApp::render(M5Canvas& g) {
   gfx::header(g, s, "Channels", badge, accent);
 
   if (state_ != radio::State::Done) {
-    gfx::textAA(g, state_ == radio::State::Failed ? "Scan failed" : "Scanning\xE2\x80\xA6",
+    gfx::textAA(g, state_ == radio::State::Failed ? "Scan failed" : "Scanning...",
                 w * 0.5f, 72.f, kChanFont, gfx::kUiZoom, gfx::kInkDim);
-    gfx::hint(g, s, "PWR back");
+    gfx::hint(g, s, "hold OK: back");
     return true;
   }
 
   // Столбик на канал: высота — доля от самого занятого канала.
-  constexpr float kBase = 104.f, kTop = 28.f;
+  constexpr float kBase = 103.f, kTop = 31.f;
   const float step = (w - 2.f * gfx::kUiPad) / kChannels;
   const float barW = step - 3.f;
   for (int i = 0; i < kChannels; ++i) {
@@ -194,11 +162,11 @@ bool WifiChannelsApp::render(M5Canvas& g) {
       gfx::fillRoundRect(s, x, kBase - std::max(h, 2.f), x + barW, kBase, 0.f, accent, 1.f);
     char num[4];
     snprintf(num, sizeof(num), "%d", i + 1);
-    gfx::textAA(g, num, x + barW * 0.5f, 114.f, kChanFont, 0.42f,
+    gfx::textAA(g, num, x + barW * 0.5f, 113.f, kChanFont, 0.42f,
                 count ? gfx::kInk : gfx::kInkDim, gfx::Align::Center, count ? 1.f : 0.6f);
   }
 
-  gfx::hint(g, s, "B rescan   PWR back");
+  gfx::hint(g, s, "OK rescan   hold OK: back");
   return true;
 }
 

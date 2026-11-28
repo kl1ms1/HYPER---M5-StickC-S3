@@ -1,6 +1,7 @@
 #include "ToolApps.h"
 
 #include "../core/Settings.h"
+#include "../ui/BootAnimation.h"
 
 namespace hyper {
 namespace {
@@ -34,7 +35,7 @@ void TorchApp::onSelect() {
   dirty_ = true;
 }
 
-void TorchApp::onPrev() {
+void TorchApp::onBack() {
   M5.Display.setBrightness(settings.brightness());  // вернуть яркость системы
   requestExit();
 }
@@ -52,10 +53,21 @@ bool TorchApp::render(M5Canvas& g) {
 
   // Подсказка тёмным по светлому, чтобы читалась на любом оттенке.
   char buf[48];
-  snprintf(buf, sizeof(buf), "%s  %d%%   B tint  A level  PWR back", kTintNames[tint_],
+  snprintf(buf, sizeof(buf), "%s  %d%%   OK tint  NEXT level  PWR back", kTintNames[tint_],
            (level_ + 1) * 25);
-  gfx::textAA(g, buf, s.w * 0.5f, s.h - 9.f, kFont, 0.44f, gfx::kBlack, gfx::Align::Center, 0.5f);
+  gfx::textAA(g, buf, s.w * 0.5f, s.h - 9.f, kFont, 0.44f, gfx::Rgb{0, 0, 0}, gfx::Align::Center, 0.5f);
   return true;
+}
+
+bool BootPreviewApp::render(M5Canvas&) {
+  if (played_) return false;
+  played_ = true;
+  // Заставка рисует сама и сама ждёт; скорость — как в настройках, но даже
+  // при «Off» предпросмотр показывается целиком.
+  const float speed = settings.bootSpeed();
+  BootAnimation::play(M5.Display, speed > 0.f ? speed : 1.f, settings.bootStyle());
+  requestExit();
+  return false;
 }
 
 }  // namespace hyper

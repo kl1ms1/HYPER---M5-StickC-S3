@@ -5,7 +5,7 @@
 // Стратегия (по нарастанию экономии при простое):
 //   1) полная яркость, рабочая частота CPU;
 //   2) через dimAfterMs   — приглушаем экран;
-//   3) через sleepAfterMs — гасим экран и уходим в light sleep (просыпаемся по кнопке);
+//   3) через sleepAfterMs — гасим экран (просыпаемся по кнопке);
 //   4) deepSleep()        — ручной глубокий сон (минимальное потребление).
 // Любой ввод (кнопка) сбрасывает таймер простоя через notifyActivity().
 //
@@ -32,6 +32,9 @@ class PowerManager {
   // Сбрось таймер простоя (на любое нажатие кнопки / активность).
   void notifyActivity();
 
+  // Рабочая яркость из настроек: к ней экран возвращается после приглушения.
+  void setBrightness(uint8_t level);
+
   // Поменять таймауты на ходу (из настроек). 0 — ступень отключена.
   void setTimeouts(uint32_t dimAfterMs, uint32_t sleepAfterMs);
 
@@ -41,6 +44,7 @@ class PowerManager {
   int  batteryLevel() const { return M5.Power.getBatteryLevel(); } // 0..100, -1 если нет данных
   bool isCharging()   const { return M5.Power.isCharging(); }
   bool isDimmed()     const { return dimmed_; }
+  bool isAsleep()     const { return asleep_; }
 
  private:
   void setCpu(uint32_t mhz);

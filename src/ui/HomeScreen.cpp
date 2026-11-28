@@ -1,6 +1,7 @@
 #include "HomeScreen.h"
 
 #include "../core/Settings.h"
+#include "Desktop.h"
 
 namespace hyper {
 namespace {
@@ -12,30 +13,24 @@ using gfx::rgb;
 
 const Rgb kLowBatt = rgb(0xFF3B30);
 
-// Разметка под экран 240x135 (ландшафт). Плотно, без воздуха: на маленьком
-// экране широкие поля читаются как увеличенный циферблат.
-constexpr float kStatusH = 18.f;
-constexpr float kRowH = 21.f;
-constexpr int kListRows = 5;          // строк помещается на экран
-constexpr float kTagX = 7.f;          // метка приложения
-constexpr float kNameX = 31.f;
+// Разметка под экран 240x135 (ландшафт).
+constexpr float kStatusH = 20.f;
+constexpr float kRowH = gfx::kUiRowH;
+constexpr int kListRows = gfx::kUiRows;   // строк помещается на экран
+constexpr float kTagX = gfx::kUiPad;
+constexpr float kIconColW = 30.f;         // колонка значков в режиме Rows
 
-// Карусель: квадратные плитки без скруглений и свечения.
-constexpr float kTileCy = 64.f;
-constexpr float kTileHalf = 23.f;
-constexpr float kSpacing = 56.f;
-constexpr float kLabelCy = 104.f;
-constexpr int kVisible = 2;
+// Вид «Icons»: одна крупная иконка в рамке, как в Bruce.
+constexpr float kBigIconCy = 64.f;
+constexpr float kBigIconSize = 50.f;
+constexpr float kBigNameCy = 110.f;
+constexpr float kSlide = 170.f;           // сдвиг при перелистывании, точек
 
 constexpr float kScrollEase = 0.3f;
 
-const lgfx::IFont* const kFont = &fonts::FreeSans12pt7b;
-const lgfx::IFont* const kBoldFont = &fonts::FreeSansBold12pt7b;
-constexpr float kRowZoom = 0.56f;
-constexpr float kStatusZoom = 0.5f;
-
-float scaleAt(float d) { return 1.f / (1.f + 0.6f * d); }
-float fadeAt(float d) { return gfx::clamp01(1.f / (1.f + 1.4f * d)); }
+const lgfx::IFont* const kFont = gfx::kUiFont;
+constexpr float kRowZoom = gfx::kUiZoom;
+constexpr float kStatusZoom = 0.56f;
 
 }  // namespace
 
@@ -43,6 +38,26 @@ void HomeScreen::setClock(const char* hhmm) {
   const char* v = hhmm ? hhmm : "";
   if (clock_ != v) {
     clock_ = v;
+    dirty_ = true;
+  }
+}
+
+bool HomeScreen::onDesktop() const { return settings.desktop() && desktop_; }
+
+void HomeScreen::open() {
+  if (onDesktop()) {
+    desktop_ = false;
+    transition_ = true;
+    dirty_ = true;
+    return;
+  }
+  if (inRange() && tiles_[sel_].onOpen) tiles_[sel_].onOpen();
+}
+
+void HomeScreen::back() {
+  if (settings.desktop() && !desktop_) {
+    desktop_ = true;
+    transition_ = true;
     dirty_ = true;
   }
 }
@@ -71,7 +86,7 @@ bool HomeScreen::advanceScroll() {
   return true;
 }
 
-// В режиме списка едет не лента, а окно видимых строк: держим выбранную
+// В режиме строк едет не лента, а окно видимых строк: держим выбранную
 // строку второй сверху, пока хватает списка.
 bool HomeScreen::advanceListScroll() {
   const int n = (int)tiles_.size();
@@ -87,7 +102,7 @@ bool HomeScreen::advanceListScroll() {
 }
 
 void HomeScreen::drawBattery(gfx::Surface s, float right, float cy, Rgb accent) {
-  constexpr float kW = 18.f, kH = 9.f;
+  constexpr float kW = 20.f, kH = 10.f;
   const float x0 = right - kW, y0 = cy - kH * 0.5f;
   const float x1 = right - 1.f, y1 = y0 + kH - 1.f;
 
@@ -102,122 +117,138 @@ void HomeScreen::drawBattery(gfx::Surface s, float right, float cy, Rgb accent) 
 
 void HomeScreen::drawStatusBar(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const float cy = kStatusH * 0.5f - 1.f;
-
-  gfx::textAA(g, "Astra OS", kTagX, cy, kBoldFont, kStatusZoom, accent, gfx::Align::Left);
-
-  if (!clock_.empty())
-    gfx::textAA(g, clock_.c_str(), s.w * 0.5f, cy, kFont, kStatusZoom, kInk, gfx::Align::Center,
-                0.9f);
-
-  if (batt_ >= 0) {
-    const float right = s.w - kTagX;
-    drawBattery(s, right, cy, accent);
-    char pct[8];
-    snprintf(pct, sizeof(pct), "%d%%", batt_);
-    gfx::textAA(g, pct, right - 22.f, cy, kFont, kStatusZoom, kInkDim, gfx::Align::Right);
+  // Время слева, батарейка справа, перед ней значок радио, если оно включено.
+  const uint8_t clock = onDesktop() ? settings.deskClock() : 1;
+  if (clock && !clock_.empty()) {
+    std::string text = clock_;
+    if (clock == 2 && !date_.empty()) text += "  " + date_;
+    gfx::textAA(g, text.c_str(), kTagX, cy, kFont, kStatusZoom, kInkDim, gfx::Align::Left);
   }
-
-  gfx::divider(s, float(s.w), kStatusH, kInkDim, 0.35f);
+  float right = s.w - kTagX;
+  if (batt_ >= 0) {
+    drawBattery(s, right, cy, accent);
+    right -= 30.f;
+  }
+  if (radio_) icons::draw(s, Icon::Bluetooth, right, cy, 13.f, kInkDim);
+  if (gfx::theme().rule) gfx::divider(s, float(s.w), kStatusH, kInk, 0.9f);
 }
 
-// Список: выбранная строка заливается акцентом, а текст на ней становится
-// чёрным — так же выглядит подсветка в терминале, и рисовать рамки не нужно.
-void HomeScreen::drawList(M5Canvas& g, gfx::Surface s, Rgb accent) {
+void HomeScreen::drawDesktop(M5Canvas& g, gfx::Surface s, Rgb accent) {
+  (void)accent;
+  const uint32_t now = lgfx::millis();
+  const bool asleep = now - lastActivity_ > 20000;
+  desktop::draw(g, s, uint32_t(now * settings.animSpeed()), asleep, settings.mascot());
+}
+
+// Строки: выбранная обведена или залита (как велит тема), значок и текст на
+// ней — цветом выделения.
+void HomeScreen::drawRows(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const int n = (int)tiles_.size();
   const float w = float(s.w);
   const float listTop = kStatusH + 1.f;
 
-  // Рисуем ровно kListRows целых строк: наполовину обрезанная строка внизу
-  // выглядит неряшливо, а сколько ещё есть — говорит счётчик в углу.
   const int first = std::max(0, int(floorf(listScroll_)));
-  const int last = std::min(n - 1, first + kListRows - 1);
+  const int last = std::min(n - 1, first + kListRows);
   for (int i = first; i <= last; ++i) {
     const float top = listTop + (float(i) - listScroll_) * kRowH;
     const float cy = top + kRowH * 0.5f;
-    if (top < listTop - 0.5f || top > s.h) continue;
+    if (top < listTop - 0.5f || top + kRowH > s.h + 1.f) continue;
 
     const AppTile& t = tiles_[i];
     const bool sel = (i == sel_);
-    if (sel) gfx::highlightRow(s, w, top, top + kRowH - 2.f, accent);
+    if (sel) gfx::selectRow(s, 4.f, top + 1.f, w - 5.f, top + kRowH - 2.f, accent);
 
-    gfx::textAA(g, t.glyph.c_str(), kTagX, cy, kBoldFont, kRowZoom, sel ? gfx::kBlack : accent,
-                gfx::Align::Left);
-    const float lz = gfx::fitZoom(t.name.c_str(), kFont, w - kNameX - 24.f, 20.f, kRowZoom);
-    gfx::textAA(g, t.name.c_str(), kNameX, cy, kFont, lz, sel ? gfx::kBlack : kInk,
-                gfx::Align::Left, sel ? 1.f : 0.85f);
+    const Rgb selCol = gfx::selInk(accent);
+    icons::draw(s, t.icon, kTagX + 12.f, cy, 19.f, sel ? selCol : kInkDim);
+    const float nameX = kTagX + kIconColW + 2.f;
+    const float lz = gfx::fitZoom(t.name.c_str(), kFont, w - nameX - 40.f, 24.f, kRowZoom);
+    gfx::textAA(g, t.name.c_str(), nameX, cy, kFont, lz, sel ? selCol : kInk,
+                gfx::Align::Left, sel ? 1.f : 0.8f);
   }
-
-  // Позиция в списке — цифрами, без декоративных точек.
-  char pos[12];
-  snprintf(pos, sizeof(pos), "%d/%d", sel_ + 1, n);
-  gfx::textAA(g, pos, w - 5.f, s.h - 6.f, kFont, 0.42f, kInkDim, gfx::Align::Right, 0.8f);
 }
 
-// Карусель: та же палитра, но плитками. Квадраты с контуром, выбранная залита
-// акцентом — без бликов, теней и свечения.
-void HomeScreen::drawCarousel(M5Canvas& g, gfx::Surface s, Rgb accent) {
+// Bruce: одна крупная иконка по центру в рамке, под ней название, по бокам
+// стрелки. При перелистывании иконки уезжают вбок.
+void HomeScreen::drawIcons(M5Canvas& g, gfx::Surface s, Rgb accent) {
   const int n = (int)tiles_.size();
-  const float cx = s.w * 0.5f;
-  const int center = (int)lroundf(scroll_);
-  const float frac = scroll_ - float(center);
-  const int span = std::min(kVisible, (n - 1) / 2);
+  const float w = float(s.w), cx = w * 0.5f;
 
-  auto tile = [&](int i, float x, float d) {
-    const float half = kTileHalf * scaleAt(d);
-    const float a = fadeAt(d);
-    if (half < 3.f || a <= 0.03f) return;
-    const bool focused = a > 0.85f;
-    const float y0 = kTileCy - half, y1 = kTileCy + half;
-    if (focused) {
-      gfx::fillRoundRect(s, x - half, y0, x + half, y1, 0.f, accent, 1.f);
-    } else {
-      gfx::strokeRoundRect(s, x - half, y0, x + half, y1, 0.f, 1.f, accent, 0.5f * a);
-    }
-    const float gz =
-        gfx::fitZoom(tiles_[i].glyph.c_str(), kBoldFont, half * 1.3f, half * 1.1f, 0.75f);
-    gfx::textAA(g, tiles_[i].glyph.c_str(), x, kTileCy, kBoldFont, gz,
-                focused ? gfx::kBlack : accent, gfx::Align::Center, focused ? 1.f : a);
-  };
+  if (gfx::theme().frame)
+    gfx::strokeRoundRect(s, 2.f, kStatusH + 1.f, w - 3.f, s.h - 3.f, 8.f, 1.f, accent, 0.75f);
+  const float ay = kBigIconCy;
+  gfx::line(s, 17.f, ay - 7.f, 11.f, ay, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, 11.f, ay, 17.f, ay + 7.f, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, w - 18.f, ay - 7.f, w - 12.f, ay, 1.6f, kInkDim, 0.9f);
+  gfx::line(s, w - 12.f, ay, w - 18.f, ay + 7.f, 1.6f, kInkDim, 0.9f);
 
-  for (int off = span; off >= 1; --off)
-    for (int dir = -1; dir <= 1; dir += 2) {
-      const int i = ((center + off * dir) % n + n) % n;
-      tile(i, cx + (off * dir - frac) * kSpacing, fabsf(off * dir - frac));
-    }
-  const int i = (center % n + n) % n;
-  tile(i, cx - frac * kSpacing, fabsf(frac));
-
-  const float a = gfx::clamp01(1.f - fabsf(frac) * 2.2f);
-  if (a > 0.02f) {
-    const float lz = gfx::fitZoom(tiles_[i].name.c_str(), kFont, s.w - 24.f, 20.f, 0.62f);
-    gfx::textAA(g, tiles_[i].name.c_str(), cx, kLabelCy, kFont, lz, kInk, gfx::Align::Center, a);
+  for (int i = 0; i < n; ++i) {
+    float d = float(i) - scroll_;
+    if (d > n * 0.5f) d -= n;
+    if (d < -n * 0.5f) d += n;
+    if (fabsf(d) > 1.f) continue;
+    const float a = gfx::clamp01(1.f - fabsf(d) * 1.1f);
+    const float x = cx + d * kSlide;
+    icons::draw(s, tiles_[i].icon, x, kBigIconCy, kBigIconSize, accent, a);
+    const char* name = tiles_[i].name.c_str();
+    const float z = gfx::fitZoom(name, kFont, w - 60.f, 24.f, 0.7f);
+    gfx::textAA(g, name, x, kBigNameCy, kFont, z, kInk, gfx::Align::Center, a);
   }
-
-  char pos[12];
-  snprintf(pos, sizeof(pos), "%d/%d", sel_ + 1, n);
-  gfx::textAA(g, pos, s.w - 4.f, s.h - 7.f, kFont, 0.42f, kInkDim, gfx::Align::Right, 0.8f);
 }
 
 bool HomeScreen::render(M5Canvas& g) {
-  const bool listMode = settings.launcherStyle() == Settings::Style::List;
-  // Доводим обе прокрутки: при смене стиля второй вид уже на месте.
-  const bool movingCarousel = advanceScroll();
-  const bool movingList = advanceListScroll();
-  const bool moving = listMode ? movingList : movingCarousel;
+  const uint32_t now = lgfx::millis();
+  if (onDesktop()) {
+    // Рабочий стол живёт своей анимацией: 10 кадров в секунду хватает.
+    if (!dirty_ && now - lastAnim_ < 100) return false;
+    lastAnim_ = now;
+    dirty_ = false;
+    gfx::Surface s = gfx::surfaceOf(g);
+    if (!s) return false;
+    const Rgb accent = settings.accent();
+    gfx::clearScreen(s);
+    drawStatusBar(g, s, accent);
+    drawDesktop(g, s, accent);
+    return true;
+  }
 
+  const Settings::Style style = settings.launcherStyle();
+  // Доводим обе прокрутки: при смене стиля второй вид уже на месте.
+  const bool movingIcons = advanceScroll();
+  const bool movingRows = advanceListScroll();
+  const bool moving = style == Settings::Style::Rows    ? movingRows
+                      : style == Settings::Style::Icons ? movingIcons
+                                                        : false;
+  // Часы в MNTM и PS4 — раз в минуту.
+  if (now - lastMinute_ > 20000) {
+    lastMinute_ = now;
+    dirty_ = true;
+  }
   if (!dirty_ && !moving) return false;
   gfx::Surface s = gfx::surfaceOf(g);
   if (!s) return false;  // холст не 16-битный — рисовать нечем
 
   const Rgb accent = settings.accent();
   gfx::clearScreen(s);
-  drawStatusBar(g, s, accent);
 
   if (!tiles_.empty()) {
-    if (listMode) {
-      drawList(g, s, accent);
-    } else {
-      drawCarousel(g, s, accent);
+    switch (style) {
+      case Settings::Style::Icons:
+        drawStatusBar(g, s, accent);
+        drawIcons(g, s, accent);
+        break;
+      case Settings::Style::Rows:
+        drawStatusBar(g, s, accent);
+        drawRows(g, s, accent);
+        break;
+      case Settings::Style::List:      drawFzList(g, s, accent); break;
+      case Settings::Style::Wii:       drawWii(g, s, accent); break;
+      case Settings::Style::Dsi:       drawDsi(g, s, accent); break;
+      case Settings::Style::Ps4:       drawPs4(g, s, accent); break;
+      case Settings::Style::Vertical:  drawVertical(g, s, accent); break;
+      case Settings::Style::C64:       drawC64(g, s, accent); break;
+      case Settings::Style::Compact:   drawCompact(g, s, accent); break;
+      case Settings::Style::Mntm:      drawMntm(g, s, accent); break;
+      case Settings::Style::CoverFlow: drawCoverFlow(g, s, accent); break;
     }
   }
 

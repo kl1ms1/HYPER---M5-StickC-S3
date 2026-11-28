@@ -1,11 +1,11 @@
 #pragma once
 //
-// Сканеры эфира: Wi-Fi и BLE. Оба только слушают — ничего не передают и никуда
-// не подключаются (см. core/Radio).
+// Сканеры Wi-Fi. Только слушают — ничего не передают и никуда не подключаются
+// (см. core/Radio). Bluetooth — в apps/BleApps.
 //
-// Кнопки как везде: A — вниз по списку, PWR — вверх, B — выбрать. Под
-// результатами две служебные строки: «Rescan» — искать заново, «Back» — выйти
-// на главный экран.
+// Кнопки как везде: боковая — вниз по списку, нижняя — вверх, OK — выбрать,
+// удержание OK — назад. Под результатами две служебные строки: «Rescan» —
+// искать заново, «Back» — выйти.
 //
 #include "../core/Radio.h"
 #include "../ui/AppScreen.h"
@@ -21,10 +21,13 @@ class ScanAppBase : public AppScreen {
 
   void onNext() override { list_.next(); }
   void onPrev() override { list_.prev(); }
+  void onReveal() override { list_.markDirty(); }
   void onSelect() override;
+  void onBack() override;
 
  protected:
   virtual void startScan() = 0;
+  virtual void stopScan() = 0;
   int rowCount() const { return count_ + kExtraRows; }
 
   ListView     list_;
@@ -40,6 +43,7 @@ class WifiScanApp : public ScanAppBase {
 
  private:
   void startScan() override;
+  void stopScan() override;
 
   radio::Net nets_[radio::kMaxResults];
   // Подписи строк живут между кадрами: список берёт их по указателю.
@@ -51,8 +55,10 @@ class WifiChannelsApp : public AppScreen {
  public:
   void onEnter() override;
   void onNext() override {}                 // здесь нечего листать
-  void onPrev() override { requestExit(); }
-  void onSelect() override;                 // B — пересчитать
+  void onPrev() override { onBack(); }      // нижняя кнопка — тоже выход
+  void onSelect() override;                 // OK — пересчитать
+  void onBack() override;
+  void onReveal() override { dirty_ = true; }
   bool render(M5Canvas& g) override;
 
  private:
@@ -66,19 +72,6 @@ class WifiChannelsApp : public AppScreen {
   int          total_ = 0;
   radio::State state_ = radio::State::Idle;
   bool         dirty_ = true;
-};
-
-class BleScanApp : public ScanAppBase {
- public:
-  void onEnter() override;
-  bool render(M5Canvas& g) override;
-
- private:
-  void startScan() override;
-
-  radio::Dev devs_[radio::kMaxResults];
-  bool       pendingScan_ = false;  // кадр «Scanning» показан, можно искать
-  char       right_[radio::kMaxResults][8];
 };
 
 }  // namespace hyper

@@ -15,8 +15,12 @@ void ToolMenu::onSelect() {
     requestExit();
     return;
   }
-  if (items_[i].screen) openChild(items_[i].screen);
-  // У пункта без экрана выбирать пока нечего.
+  if (items_[i].screen) {
+    openChild(items_[i].screen);
+  } else if (items_[i].action) {
+    items_[i].action();
+  }
+  // У пункта без экрана и действия выбирать пока нечего.
 }
 
 bool ToolMenu::render(M5Canvas& g) {
